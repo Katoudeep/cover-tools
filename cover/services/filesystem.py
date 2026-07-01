@@ -6,12 +6,13 @@ def ensure_dirs(paths: list[Path]) -> None:
         path.mkdir(parents=True, exist_ok=True)
 
 
-def song_dirs(song_folder: Path) -> list[Path]:
+def project_dirs(project_folder: Path) -> list[Path]:
     return [
-        song_folder / "01_Short_Edit",
-        song_folder / "02_Stems",
-        song_folder / "03_Project",
-        song_folder / "04_Exports",
-        song_folder / "05_Video",
-        song_folder / "06_Final",
+        project_folder / "01_Source_Audio",
+        project_folder / "02_Short_Edit",
+        project_folder / "03_Stems",
+        project_folder / "04_DAW_Project",
+        project_folder / "05_Video",
+        project_folder / "06_Exports",
+        project_folder / "07_Final",
     ]

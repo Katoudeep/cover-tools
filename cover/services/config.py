@@ -21,11 +21,14 @@ def load_config() -> dict:
         return tomllib.load(f)
 
 
-def get_paths() -> dict:
+def get_workspace_paths() -> dict:
     config = load_config()
-    paths = config["paths"]
+    return {k: expand_path(v) for k, v in config["workspace"].items()}
 
-    return {key: expand_path(value) for key, value in paths.items()}
+
+def get_archive_paths() -> dict:
+    config = load_config()
+    return {k: expand_path(v) for k, v in config["archive"].items()}
 
 
 def get_tools() -> dict:

@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -7,10 +8,4 @@ def open_finder(path: Path) -> None:
 
 
 def command_exists(command: str) -> bool:
-    result = subprocess.run(
-        ["which", command],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    return result.returncode == 0
+    return shutil.which(command) is not None
