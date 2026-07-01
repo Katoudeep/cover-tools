@@ -1,0 +1,18 @@
+[paths]
+external_drive = "/Volumes/TOSHIBA EXT"
+library = "/Volumes/TOSHIBA EXT/Music_Cover_Projects"
+
+source_audio = "/Volumes/TOSHIBA EXT/Music_Cover_Projects/01_Source_Audio/YouTube_Rips"
+cd_audio = "/Volumes/TOSHIBA EXT/Music_Cover_Projects/01_Source_Audio/CD_Rips"
+
+songs = "/Volumes/TOSHIBA EXT/Music_Cover_Projects/Songs"
+exports = "/Volumes/TOSHIBA EXT/Music_Cover_Projects/05_Final_Exports"
+archive = "/Volumes/TOSHIBA EXT/Music_Cover_Projects/07_Archive"
+
+active = "~/Music/CoverProjects/Active"
+temp_exports = "~/Music/CoverProjects/TempExports"
+templates = "~/Music/CoverProjects/Templates"
+
+[tools]
+yt_dlp = "yt-dlp"
+ffmpeg = "ffmpeg"
