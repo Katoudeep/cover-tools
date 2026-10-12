@@ -24,6 +24,24 @@ def find_short_master(project_folder: Path) -> Path | None:
     return matches[-1]
 
 
+def find_source_audio(project_folder: Path) -> Path | None:
+    source_dir = project_folder / "01_Source_Audio"
+    matches = sorted(source_dir.glob("*SOURCE*.wav"))
+    if not matches:
+        matches = sorted(source_dir.glob("*.wav"))
+    return matches[-1] if matches else None
+
+
+def find_uvr_input(project_folder: Path) -> tuple[Path | None, str]:
+    short_master = find_short_master(project_folder)
+    if short_master is not None:
+        return short_master, "short master"
+    source_audio = find_source_audio(project_folder)
+    if source_audio is not None:
+        return source_audio, "source audio"
+    return None, "audio"
+
+
 def copy_to_clipboard(text: str) -> None:
     subprocess.run(["pbcopy"], input=text, text=True, check=False)
 
@@ -41,30 +59,31 @@ def uvr(
         console.print(f"[red]ERROR:[/red] Project not found: {project_folder}")
         raise typer.Exit(code=1)
 
-    short_master = find_short_master(project_folder)
+    input_audio, input_kind = find_uvr_input(project_folder)
 
-    if not short_master:
-        console.print(f"[red]ERROR:[/red] No SHORT_MASTER wav found in:")
+    if not input_audio:
+        console.print("[red]ERROR:[/red] No SHORT_MASTER or source WAV found in:")
         console.print(project_folder / "02_Short_Edit")
+        console.print(project_folder / "01_Source_Audio")
         raise typer.Exit(code=1)
 
     stems_dir = project_folder / "03_Stems"
     stems_dir.mkdir(parents=True, exist_ok=True)
 
-    copy_to_clipboard(str(short_master))
+    copy_to_clipboard(str(input_audio))
 
     console.print("\n[bold]UVR preparation complete[/bold]")
-    console.print(f"Input SHORT_MASTER:")
-    console.print(short_master)
+    console.print(f"Input ({input_kind}):")
+    console.print(input_audio)
     console.print("\nOutput folder:")
     console.print(stems_dir)
 
-    console.print("\nCopied SHORT_MASTER path to clipboard.")
+    console.print(f"\nCopied {input_kind} path to clipboard.")
     console.print("Paste it into UVR as the input file.")
     console.print("\nRecommended UVR output folder:")
     console.print(stems_dir)
 
-    open_finder(short_master.parent)
+    open_finder(input_audio.parent)
     open_finder(stems_dir)
 
     subprocess.run(["open", "-a", "Ultimate Vocal Remover"], check=False)

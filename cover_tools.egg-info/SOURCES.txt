@@ -7,14 +7,15 @@ cover/commands/__init__.py
 cover/commands/archive.py
 cover/commands/backup.py
 cover/commands/doctor.py
+cover/commands/finish.py
 cover/commands/new.py
 cover/commands/uvr.py
+cover/services/__init__.py
 cover/services/config.py
-cover/services/daw.py
 cover/services/downloader.py
 cover/services/filesystem.py
+cover/services/shell.py
 cover/services/utils.py
-cover/services/uvr.py
 cover_tools.egg-info/PKG-INFO
 cover_tools.egg-info/SOURCES.txt
 cover_tools.egg-info/dependency_links.txt
