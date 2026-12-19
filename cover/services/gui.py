@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import subprocess
@@ -17,6 +18,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from cover.services.config import get_workspace_paths
 from cover.services.gui_page import INDEX_HTML as PROJECT_GUI_HTML
+from cover.services.lyrics import load_lyrics, save_lyrics
 from cover.services.song_analysis import analyze_project, load_analysis
 
 
@@ -163,6 +165,48 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
     if action == "uvr":
         name = _required_text(params, "name")
         return base + ["uvr", "--name", name], f"Prepare UVR · {name}"
+    if action == "analyze-audio":
+        name = _required_text(params, "name")
+        command = base + ["analyze", "--name", name]
+        if params.get("force") is True:
+            command.append("--force")
+        return command, f"Analyze source · {name}"
+    if action == "validate-audio":
+        name = _required_text(params, "name")
+        command = base + ["validate", "--name", name]
+        if params.get("force") is True:
+            command.append("--force")
+        return command, f"Validate stems · {name}"
+    if action == "prepare-recording":
+        name = _required_text(params, "name")
+        rate = str(params.get("sample_rate", "48000")).strip()
+        if rate not in {"44100", "48000", "88200", "96000"}:
+            raise ValueError("Unsupported recording sample rate.")
+        command = base + ["prepare", "--name", name, "--profile", "recording", "--sample-rate", rate]
+        command.append("--instrumental" if params.get("instrumental") is True else "--no-instrumental")
+        if params.get("force") is True:
+            command.append("--force")
+        return command, f"Recording package · {name}"
+    if action == "prepare-live":
+        name = _required_text(params, "name")
+        rate = str(params.get("sample_rate", "48000")).strip()
+        bpm = str(params.get("bpm", "120")).strip()
+        meter = str(params.get("meter", "4/4")).strip()
+        count_in = str(params.get("count_in", "2")).strip()
+        if rate not in {"44100", "48000", "88200", "96000"}:
+            raise ValueError("Unsupported live sample rate.")
+        try:
+            if not 30 <= float(bpm) <= 300:
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError("Live BPM must be between 30 and 300.") from exc
+        if meter not in {"2/4", "3/4", "4/4", "5/4", "6/8", "7/8"} or count_in not in {"0", "1", "2", "4"}:
+            raise ValueError("Unsupported meter or count-in.")
+        command = base + ["prepare", "--name", name, "--profile", "live", "--sample-rate", rate,
+                          "--bpm", bpm, "--meter", meter, "--count-in", count_in]
+        command.append("--vocals" if params.get("vocals") is True else "--no-vocals")
+        command.append("--guitars" if params.get("guitars") is True else "--no-guitars")
+        return command, f"Live package · {name}"
     if action == "drums":
         name = str(params.get("name", "")).strip()
         input_audio = str(params.get("input", "")).strip()
@@ -196,6 +240,7 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
 JOBS = JobManager()
 
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg"}
+SESSION_FILE = "coverforge.session.json"
 
 
 def _project_folder(project: str) -> Path:
@@ -234,12 +279,153 @@ def project_media(project: str) -> dict[str, Any]:
     ] if stems_dir.exists() else []
     midi = [path for path in stems_dir.rglob("*.mid") if path.is_file()] if stems_dir.exists() else []
     midi += [path for path in stems_dir.rglob("*.midi") if path.is_file()] if stems_dir.exists() else []
+    tracked = sources + stems + midi
+    metadata = folder / "04_DAW_Project" / "song.analysis.json"
+    if metadata.is_file():
+        tracked.append(metadata)
+    recording_manifests = sorted(
+        (folder / "06_Exports" / "Recording").glob("*/manifest.json"),
+        key=lambda path: path.stat().st_mtime_ns,
+    )
+    live_manifests = sorted(
+        (folder / "06_Exports" / "Live").glob("*/manifest.json"),
+        key=lambda path: path.stat().st_mtime_ns,
+    )
+    pipeline_paths = {
+        "source_analysis": folder / "04_DAW_Project" / "Analysis" / "source.analysis.json",
+        "stem_validation": folder / "04_DAW_Project" / "Analysis" / "stems.validation.json",
+        "recording_manifest": recording_manifests[-1] if recording_manifests else folder / "06_Exports" / "Recording" / "logic-48k-24bit" / "manifest.json",
+        "live_manifest": live_manifests[-1] if live_manifests else folder / "06_Exports" / "Live" / "logic-live-48k" / "manifest.json",
+    }
+    tracked.extend(path for path in pipeline_paths.values() if path.is_file())
+    pipeline: dict[str, Any] = {}
+    for name, path in pipeline_paths.items():
+        if path.is_file():
+            try:
+                pipeline[name] = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                pipeline[name] = {"error": "Metadata could not be read."}
+    fingerprint = "\n".join(
+        f"{path.relative_to(folder).as_posix()}:{path.stat().st_size}:{path.stat().st_mtime_ns}"
+        for path in sorted(set(tracked))
+    )
     return {
         "source": entries(sources),
         "stems": entries(stems),
         "midi": entries(midi),
         "analysis": load_analysis(folder),
+        "pipeline": pipeline,
+        "revision": hashlib.sha256(fingerprint.encode("utf-8")).hexdigest(),
     }
+
+
+def latest_recording_package(project: str) -> Path:
+    folder = _project_folder(project)
+    manifests = sorted(
+        (folder / "06_Exports" / "Recording").glob("*/manifest.json"),
+        key=lambda path: path.stat().st_mtime_ns,
+        reverse=True,
+    )
+    if not manifests:
+        raise ValueError("No Cover Recording package has been created yet.")
+    package = manifests[0].parent.resolve()
+    if folder not in package.parents or not package.is_dir():
+        raise ValueError("Recording package is unavailable.")
+    return package
+
+
+def load_project_session(project: str) -> dict[str, Any]:
+    path = _project_folder(project) / SESSION_FILE
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def save_project_session(project: str, settings: Any) -> dict[str, Any]:
+    if not isinstance(settings, dict):
+        raise ValueError("Session settings must be an object.")
+    path = _project_folder(project) / SESSION_FILE
+    path.write_text(json.dumps(settings, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return settings
+
+
+def pitch_project_media(project: str, semitones: int) -> dict[str, Any]:
+    if semitones < -12 or semitones > 12:
+        raise ValueError("Pitch must be between -12 and +12 semitones.")
+    media = project_media(project)
+    if semitones == 0:
+        return {"semitones": 0, "stems": media["stems"], "cached": True}
+    folder = _project_folder(project)
+    cache = folder / ".coverforge-cache" / f"pitch_{semitones:+d}"
+    cache.mkdir(parents=True, exist_ok=True)
+    factor = 2 ** (semitones / 12)
+    rendered: list[dict[str, str]] = []
+    for item in media["stems"]:
+        source = folder / item["path"]
+        identity = hashlib.sha1(item["path"].encode("utf-8")).hexdigest()[:10]
+        destination = cache / f"{identity}_{source.stem}.wav"
+        if not destination.is_file() or destination.stat().st_mtime_ns < source.stat().st_mtime_ns:
+            probe = subprocess.run(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "a:0",
+                    "-show_entries",
+                    "stream=sample_rate",
+                    "-of",
+                    "default=noprint_wrappers=1:nokey=1",
+                    str(source),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            if probe.returncode != 0:
+                raise RuntimeError(probe.stderr.strip() or "FFprobe could not inspect the stem.")
+            try:
+                sample_rate = int(probe.stdout.strip())
+            except ValueError as exc:
+                raise RuntimeError("FFprobe returned an invalid sample rate.") from exc
+            shifted_rate = round(sample_rate * factor)
+            audio_filter = f"asetrate={shifted_rate},aresample={sample_rate},atempo={1 / factor:.10f}"
+            temporary = destination.with_suffix(".partial.wav")
+            completed = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-i",
+                    str(source),
+                    "-vn",
+                    "-af",
+                    audio_filter,
+                    "-c:a",
+                    "pcm_s16le",
+                    str(temporary),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            if completed.returncode != 0:
+                temporary.unlink(missing_ok=True)
+                raise RuntimeError(completed.stderr.strip() or "FFmpeg could not prepare the pitch preview.")
+            temporary.replace(destination)
+        relative = destination.relative_to(folder).as_posix()
+        rendered.append(
+            {
+                "name": item["name"],
+                "path": relative,
+                "url": f"/api/media?project={quote(project)}&path={quote(relative)}",
+            }
+        )
+    return {"semitones": semitones, "stems": rendered, "cached": True}
 
 
 def resolve_project_media(project: str, relative_path: str) -> Path:
@@ -335,6 +521,20 @@ class GuiHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
+        if parsed.path == "/api/session":
+            try:
+                project = parse_qs(parsed.query).get("project", [""])[0]
+                self._json(load_project_session(project))
+            except ValueError as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if parsed.path == "/api/lyrics":
+            try:
+                project = parse_qs(parsed.query).get("project", [""])[0]
+                self._json(load_lyrics(_project_folder(project)))
+            except ValueError as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
         if parsed.path == "/api/media":
             try:
                 query = parse_qs(parsed.query)
@@ -349,6 +549,52 @@ class GuiHandler(BaseHTTPRequestHandler):
         self._json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        if self.path == "/api/lyrics":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 600_000:
+                    raise ValueError("Invalid lyrics request size.")
+                payload = json.loads(self.rfile.read(length))
+                project = _project_folder(str(payload.get("project", "")))
+                self._json(save_lyrics(project, payload.get("raw_lrc"), payload.get("settings")))
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if self.path == "/api/reveal-recording":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4_000:
+                    raise ValueError("Invalid request size.")
+                payload = json.loads(self.rfile.read(length))
+                package = latest_recording_package(str(payload.get("project", "")))
+                completed = subprocess.run(["open", str(package)], capture_output=True, text=True, check=False)
+                if completed.returncode != 0:
+                    raise RuntimeError(completed.stderr.strip() or "Finder could not open the package.")
+                self._json({"ok": True, "path": str(package)})
+            except (ValueError, RuntimeError, TypeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if self.path == "/api/pitch-preview":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4_000:
+                    raise ValueError("Invalid request size.")
+                payload = json.loads(self.rfile.read(length))
+                semitones = int(payload.get("semitones", 0))
+                self._json(pitch_project_media(str(payload.get("project", "")), semitones))
+            except (ValueError, RuntimeError, TypeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if self.path == "/api/session":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 64_000:
+                    raise ValueError("Invalid request size.")
+                payload = json.loads(self.rfile.read(length))
+                self._json(save_project_session(str(payload.get("project", "")), payload.get("settings")))
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
         if self.path == "/api/analyze":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -385,7 +631,7 @@ def serve_gui(port: int = 8765, open_browser: bool = True) -> None:
     address = ("127.0.0.1", port)
     server = ThreadingHTTPServer(address, GuiHandler)
     url = f"http://{address[0]}:{address[1]}"
-    print(f"Cover Tools GUI: {url}")
+    print(f"CoverForge GUI: {url}")
     print("Press Control-C to stop.")
     if open_browser:
         threading.Timer(0.35, webbrowser.open, args=(url,)).start()

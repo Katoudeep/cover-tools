@@ -28,8 +28,17 @@ The GUI provides:
 - Synchronized stem playback with per-stem mute, solo, and volume controls
 - Drum MIDI preview through a built-in local synthesized drum kit
 - Clear background-job summaries with optional technical details
-- Local tempo and musical-key estimation
-- Study playback with synchronized speed, metronome, tap tempo, and A/B loops
+- Local ML beat/downbeat tracking, BPM and meter estimation, and musical-key estimation
+- Study playback with synchronized speed, metronome, count-in, tap tempo, and A/B loops
+
+For ML beat/downbeat tracking, install the isolated worker once:
+
+```bash
+uv tool install beat-this --python 3.12 --with soundfile
+```
+
+The `small0` model checkpoint downloads automatically the first time song
+analysis runs. `cover doctor` reports whether the worker is available.
 
 ## Listening workspace
 
@@ -42,18 +51,57 @@ remembered when the page is refreshed.
 
 ## Song analysis and Study mode
 
-Select a project and use **Analyze song** on Overview to estimate its tempo and
-musical key. Results are written to `04_DAW_Project/song.analysis.json`. Tempo
-and key detection are estimates: use the editable tempo field or **Tap tempo**
-when a song is interpreted at half or double time.
+Select a project and use **Analyze song** on Overview. CoverForge prefers the
+isolated drum stem and runs the local Beat This `small0` transformer to produce
+individual beat and downbeat timestamps. It falls back to the source mix and a
+basic onset tracker when the model is unavailable. Musical key is estimated
+from the full mix. Results are written to
+`04_DAW_Project/song.analysis.json`.
 
 Review includes a Study section:
 
 - Slow every stem together from 50% to 125% speed.
+- Shift every audio stem from -12 to +12 semitones without changing playback
+  duration. CoverForge prepares and reuses local FFmpeg-rendered study copies;
+  the original stems and drum MIDI are unchanged.
 - Keep **Preserve pitch** enabled for clean slow practice, or disable it for the
-  tape-style effect where slowing also lowers pitch.
-- Turn on the synchronized metronome and edit or tap the tempo.
+  tape-style effect where speed adds an additional pitch change.
+- Use **Follow track** to click on the ML beat map, including tempo drift and
+  detected downbeat accents, or **Fixed tempo** for strict BPM practice.
+- Choose the detected **Meter** (such as 4/4 or 3/4) or correct it manually.
+  Meter controls bar accents and the number of clicks in each count-in bar.
+- Set **Count-in** to one or two bars. The tracks and MIDI wait until the final
+  click, and the count follows both the current BPM and Study speed.
+- Mix the dedicated click-level fader against the stems. The master fader also
+  controls the metronome, MIDI preview, and audio stems together.
+- Edit the fixed tempo or use **Tap tempo** when needed.
 - Set loop A and B at the current playhead to repeat a difficult section.
+
+### Improvisation map
+
+After song analysis, Review shows an **Improvisation map** based on the
+estimated key. Choose guitar, bass, or piano and switch between major, natural
+minor, pentatonic, blues, Dorian, and Mixolydian patterns. Guitar and bass can
+show the complete 0–12 fret neck or a smaller practice area. Guitar tuning
+presets include Standard, Drop D, E-flat and D Standard, DADGAD, Open G, and
+Open D. Bass includes Standard, Drop D, E-flat Standard, D Standard, Drop C,
+Drop B, and five-string tuning. Choose Custom to enter any tuning from the
+lowest string to the highest. Root notes are red and other scale tones are white.
+
+The map remains visible during playback and follows the analyzed timeline with
+a live bar-and-beat indicator. Analysis also estimates a beat-aligned chord
+timeline from the **Other** stem when available, or from the source mix as a
+fallback. Review shows the current and next chord while playing; current chord
+tones turn amber and the chord root turns red on the fretboard or keyboard.
+Uncheck **Highlight live chord tones** to retain the chord display without
+changing the key/scale map. This preference is saved separately per project.
+Hover over the current chord to see its confidence estimate.
+
+The root, pattern, instrument, tuning, and neck area are saved in the project
+session. Chord recognition currently targets major and minor triads. Seventh,
+suspended, slash, and extended chords may therefore appear as their nearest
+major or minor triad, especially in dense mixes. Run **Analyze song** again for
+projects analyzed before this feature was added.
 
 Study controls affect preview playback only. They never modify the source or
 stem files.
@@ -61,3 +109,68 @@ stem files.
 Audio and MIDI are served only from the selected project through the local `127.0.0.1` server. The GUI does not upload these files.
 
 Archive deletion remains disabled unless its checkbox is explicitly selected and the browser confirmation is accepted.
+
+## Audio preparation
+
+Prepare includes two non-destructive pipeline actions:
+
+- **Analyze source** measures technical format, loudness, true peak, clipping
+  risk, and leading/trailing silence. Detected silence is reported, never
+  removed automatically.
+- **Validate stems** checks sample rates, durations, clipping risk, and whether
+  the files are suitable for a common synchronized export timeline.
+
+Export includes a **Cover Recording package** profile. The recommended setting
+creates 48 kHz, 24-bit PCM WAV stems for Logic Pro, plus a reference mix and an
+optional instrumental mix. It preserves source dynamics, applies no automatic
+normalization or limiting, pads every track to a common end, and writes a
+versioned manifest with fingerprints and alignment QA. Original files are never
+overwritten. Finished packages are stored in `06_Exports/Recording` and can be
+regenerated without downloading or separating the song again.
+
+The Export status card includes **Open in Finder** and **Copy path**. Each
+successful package also updates `~/Music/CoverProjects/ReadyForLogic/<song>` as
+a lightweight shortcut to the latest package, making it easy to switch songs
+from Logic or Finder without flattening or duplicating the project files.
+
+The **Live Performance package** creates three sample-aligned 24-bit WAV files:
+
+- `01_PA_backing.wav`, with the selected backing stems and no click.
+- `02_click.wav`, with accented downbeats and the selected count-in.
+- `03_monitor_reference.wav`, combining the backing and a quieter click for
+  rehearsal or monitor-reference use.
+
+Confirm the detected BPM and meter before exporting. The current live profile
+uses a constant tempo; validated tempo maps, section cues, and variable-tempo
+click generation belong to the musical-intelligence phase.
+
+## Live lyrics and Logic synchronization diagnostic
+
+The **Live** workspace stores line-timed lyrics in
+`05_Performance/lyrics.lrc` and display settings in
+`05_Performance/performance.json`. Paste plain text for later timing or use LRC
+timestamps such as `[00:12.50]First line`. Saving is local and atomic; it does
+not modify audio or Logic projects.
+
+Review mode includes a compact **Practice lyrics** monitor using the same saved
+LRC file. It follows the stem mixer's playhead, so pause, seek, loop, count-in,
+and study-speed playback do not require Logic or MTC. The monitor can also be
+opened fullscreen. Lyrics must have line timestamps to advance automatically.
+
+Use **Lyrics timing offset** when the prepared or Logic timeline starts earlier
+or later than the source used to timestamp the LRC. Positive values delay every
+line; negative values show every line earlier. Live provides ±0.1 and ±1 second
+controls, and Review provides quick **Earlier**/**Later** adjustments while
+practicing. The offset is saved per project and applied at playback time, while
+the original LRC timestamps remain unchanged.
+
+The workspace also contains a read-only Logic MTC diagnostic. In macOS Audio
+MIDI Setup, enable an IAC bus named `CoverForge Sync`, configure Logic Pro to
+transmit MTC to it, then click **Connect MIDI** and select that input. The clock
+reports the received frame rate and changes to **MTC stopped or lost** when
+quarter-frame messages stop. If Logic uses a non-zero SMPTE project start, put
+its playhead at the song start and choose **Use current as song start** before
+saving. The lyric preview subtracts that saved offset from received timecode.
+This browser diagnostic is a feasibility step, not yet the final native stage
+sync service; test play, stop, and playhead relocation before relying on it
+live.

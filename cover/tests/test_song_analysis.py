@@ -7,10 +7,13 @@ from unittest.mock import patch
 
 from cover.services.song_analysis import (
     analyze_project,
+    bpm_from_beats,
     estimate_beat_times,
     estimate_bpm,
+    estimate_chords,
     estimate_key,
     load_analysis,
+    meter_from_positions,
 )
 
 
@@ -50,6 +53,32 @@ class SongAnalysisTests(unittest.TestCase):
 
         self.assertEqual(key, "C major")
 
+    def test_estimates_beat_synchronized_c_major_chords(self) -> None:
+        sample_rate = 11_025
+        samples = []
+        for index in range(sample_rate * 3):
+            time = index / sample_rate
+            samples.append(
+                0.25
+                * sum(
+                    math.sin(2 * math.pi * frequency * time)
+                    for frequency in (261.63, 329.63, 392.0)
+                )
+            )
+
+        chords = estimate_chords(samples, [0, 0.5, 1, 1.5, 2, 2.5], sample_rate)
+
+        self.assertTrue(chords)
+        self.assertEqual(chords[0]["chord"], "C")
+
+    def test_bpm_is_derived_from_model_beat_intervals(self) -> None:
+        self.assertEqual(bpm_from_beats([0.25, 0.75, 1.25, 1.75]), 120.0)
+
+    def test_meter_is_derived_from_model_downbeats(self) -> None:
+        self.assertEqual(meter_from_positions([1, 2, 3, 1, 2, 3, 1]), "3/4")
+        self.assertEqual(meter_from_positions([1, 2, 3, 4, 1, 2, 3, 4, 1]), "4/4")
+        self.assertEqual(meter_from_positions([1, 2]), "4/4")
+
     def test_project_analysis_is_saved_with_daw_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
@@ -58,8 +87,10 @@ class SongAnalysisTests(unittest.TestCase):
             source.touch()
             with (
                 patch("cover.services.song_analysis.decode_audio", return_value=[0.0] * 32),
-                patch("cover.services.song_analysis.estimate_bpm", return_value=(120.0, 0.8)),
-                patch("cover.services.song_analysis.estimate_beat_times", return_value=[0.2, 0.7]),
+                patch(
+                    "cover.services.song_analysis.track_beats_with_model",
+                    return_value=([0.2, 0.7], [0.2], [1, 2]),
+                ),
                 patch("cover.services.song_analysis.estimate_key", return_value=("C major", 0.7)),
             ):
                 returned = analyze_project(project)

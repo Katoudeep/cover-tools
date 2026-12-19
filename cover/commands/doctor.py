@@ -3,12 +3,13 @@ from rich.console import Console
 
 from cover.services.config import get_workspace_paths, get_archive_paths, get_tools
 from cover.services.drums import DrumTranscriptionError, resolve_adtof_executable
+from cover.services.song_analysis import beat_model_executable
 
 console = Console()
 
 
 def doctor() -> None:
-    console.print("[bold]Cover Tools Doctor[/bold]")
+    console.print("[bold]CoverForge Doctor[/bold]")
 
     tools = get_tools()
     workspace = get_workspace_paths()
@@ -26,6 +27,12 @@ def doctor() -> None:
         console.print(f"✅ adtof: {adtof}")
     except DrumTranscriptionError:
         console.print("⚠️ adtof: not installed (required only for cover drums)")
+
+    beat_model = beat_model_executable()
+    if beat_model:
+        console.print(f"✅ Beat This: {beat_model}")
+    else:
+        console.print("⚠️ Beat This: not installed (using basic beat fallback)")
 
     console.print("\n[bold]Workspace - Mac SSD[/bold]")
     for name, path in workspace.items():
