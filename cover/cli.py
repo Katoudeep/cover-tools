@@ -2,7 +2,7 @@ import typer
 
 from cover.commands.audio import analyze, prepare, validate
 from cover.commands.doctor import doctor
-from cover.commands.drums import drums
+from cover.commands.drums import drums, drums_check
 from cover.commands.finish import finish
 from cover.commands.gui import gui
 from cover.commands.new import new
@@ -13,6 +13,7 @@ app = typer.Typer(help="Cover production helper CLI")
 app.command("analyze")(analyze)
 app.command("doctor")(doctor)
 app.command("drums")(drums)
+app.command("drums-check")(drums_check)
 app.command("new")(new)
 app.command("finish")(finish)
 app.command("gui")(gui)

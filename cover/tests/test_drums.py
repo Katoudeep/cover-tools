@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cover.services.drum_midi import DrumHit, read_midi, write_midi
 from cover.services.drums import (
+    DrumAudioError,
     DrumTranscriptionError,
     build_adtof_command,
     default_output_paths,
@@ -65,8 +67,9 @@ class DrumServiceTests(unittest.TestCase):
         self.assertEqual(command[-2:], ["--thresholds", "0.1,0.2,0.3,0.4,0.5"])
         self.assertEqual(command[command.index("--device") + 1], "cpu")
 
+    @patch("cover.services.drums.load_mono", side_effect=DrumAudioError("no decoder"))
     @patch("cover.services.drums.subprocess.run")
-    def test_success_writes_metadata_without_altering_input(self, run_mock) -> None:
+    def test_success_writes_metadata_without_altering_input(self, run_mock, _) -> None:
         run_mock.return_value = subprocess.CompletedProcess([], 0)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -76,8 +79,8 @@ class DrumServiceTests(unittest.TestCase):
             metadata = root / "MIDI" / "drums.analysis.json"
 
             def create_midi(*args, **kwargs):
-                midi.parent.mkdir(parents=True, exist_ok=True)
-                midi.write_bytes(b"MThd-test")
+                output = Path(args[0][args[0].index("--out") + 1])
+                write_midi(output, [DrumHit(1.0, 35)], 120)
                 return subprocess.CompletedProcess(args[0], 0)
 
             run_mock.side_effect = create_midi
@@ -95,6 +98,71 @@ class DrumServiceTests(unittest.TestCase):
             self.assertEqual(payload["tempo"]["bpm"], 120)
             self.assertEqual(payload["tempo"]["source"], "user")
             self.assertIn("NUMBA_CACHE_DIR", run_mock.call_args.kwargs["env"])
+
+    def _transcribe(self, root: Path, hits: list[DrumHit], **options):
+        """Run the pipeline with a stand-in for ADTOF that reports `hits`."""
+        source = root / "drums.wav"
+        source.write_bytes(b"audio")
+
+        def worker(command, **_):
+            write_midi(Path(command[command.index("--out") + 1]), hits, 120)
+            return subprocess.CompletedProcess(command, 0)
+
+        with (
+            patch("cover.services.drums.load_mono", side_effect=DrumAudioError("no decoder")),
+            patch("cover.services.drums.subprocess.run", side_effect=worker),
+        ):
+            return transcribe_drums(
+                source, root / "drums.mid", root / "drums.json", executable="adtof", **options
+            )
+
+    def test_bpm_is_stored_in_midi_without_moving_hits(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            result = self._transcribe(
+                Path(directory), [DrumHit(1.0, 35), DrumHit(200.0, 38)], bpm=96
+            )
+            hits, bpm = read_midi(result.midi_output)
+
+        self.assertAlmostEqual(bpm, 96, places=3)
+        self.assertEqual([hit.note for hit in hits], [36, 38])
+        self.assertAlmostEqual(hits[0].time, 1.0, delta=0.002)
+        self.assertAlmostEqual(hits[1].time, 200.0, delta=0.002)
+
+    def test_tempo_comes_from_song_analysis_when_bpm_is_omitted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            analysis = root / "04_DAW_Project" / "song.analysis.json"
+            analysis.parent.mkdir()
+            beats = [round(index * 60 / 128 * 50) / 50 for index in range(200)]
+            analysis.write_text(json.dumps({"beat_times": beats, "beat_model": "beat-this-small0"}))
+            result = self._transcribe(root, [DrumHit(1.0, 35)], project_folder=root)
+
+        self.assertEqual(result.tempo_source, "song_analysis")
+        self.assertAlmostEqual(result.bpm, 128, places=2)
+
+    def test_unknown_tempo_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            result = self._transcribe(Path(directory), [DrumHit(1.0, 35)])
+
+        self.assertEqual((result.bpm, result.tempo_source), (120.0, "default"))
+        self.assertTrue(any("--bpm" in warning for warning in result.warnings))
+
+    def test_failed_run_keeps_previous_midi(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "drums.wav").write_bytes(b"audio")
+            midi = root / "drums.mid"
+            midi.write_bytes(b"previous")
+            failed = subprocess.CompletedProcess([], 1)
+            with (
+                patch("cover.services.drums.load_mono", side_effect=DrumAudioError("no decoder")),
+                patch("cover.services.drums.subprocess.run", return_value=failed),
+                self.assertRaisesRegex(DrumTranscriptionError, "exit code 1"),
+            ):
+                transcribe_drums(
+                    root / "drums.wav", midi, root / "drums.json", executable="adtof", force=True
+                )
+            self.assertEqual(midi.read_bytes(), b"previous")
 
     def test_existing_output_requires_force(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

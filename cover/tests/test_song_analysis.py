@@ -74,6 +74,12 @@ class SongAnalysisTests(unittest.TestCase):
     def test_bpm_is_derived_from_model_beat_intervals(self) -> None:
         self.assertEqual(bpm_from_beats([0.25, 0.75, 1.25, 1.75]), 120.0)
 
+    def test_bpm_is_not_distorted_by_the_trackers_frame_grid(self) -> None:
+        # Beat This rounds beats to 20 ms, which used to turn 128 BPM into 130.4.
+        beats = [round(index * 60 / 128 * 50) / 50 for index in range(400)]
+        self.assertAlmostEqual(bpm_from_beats(beats), 128, delta=0.02)
+        self.assertAlmostEqual(bpm_from_beats(beats[:100] + beats[103:]), 128, delta=0.02)
+
     def test_meter_is_derived_from_model_downbeats(self) -> None:
         self.assertEqual(meter_from_positions([1, 2, 3, 1, 2, 3, 1]), "3/4")
         self.assertEqual(meter_from_positions([1, 2, 3, 4, 1, 2, 3, 4, 1]), "4/4")

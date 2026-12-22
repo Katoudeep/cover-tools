@@ -10,6 +10,8 @@ from array import array
 from datetime import datetime, timezone
 from pathlib import Path
 
+from cover.services.drum_tempo import fit_tempo
+
 
 SAMPLE_RATE = 11_025
 MAX_SECONDS = 120
@@ -167,10 +169,8 @@ def track_beats_with_model(path: Path) -> tuple[list[float], list[float], list[i
 
 
 def bpm_from_beats(beats: list[float]) -> float:
-    intervals = [later - earlier for earlier, later in zip(beats, beats[1:]) if later > earlier]
-    if not intervals:
-        return 120.0
-    return round(60 / statistics.median(intervals), 1)
+    fit = fit_tempo(beats)
+    return round(fit.bpm, 2) if fit else 120.0
 
 
 def meter_from_positions(positions: list[int]) -> str:
@@ -408,6 +408,8 @@ def analyze_project(project_folder: Path) -> dict[str, object]:
         rhythm_samples = decode_audio(rhythm_source)
         bpm, tempo_confidence = estimate_bpm(rhythm_samples)
         beat_times = estimate_beat_times(rhythm_samples, bpm)
+        if len(beat_times) >= 8:
+            bpm = bpm_from_beats(beat_times)
         downbeat_times = beat_times[::4]
         beat_positions = [(index % 4) + 1 for index in range(len(beat_times))]
         beat_model = "onset-fallback"
