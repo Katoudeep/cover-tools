@@ -20,7 +20,8 @@ The GUI provides:
 - A persistent current-project selector and at-a-glance readiness overview
 - New project creation from a YouTube URL
 - UVR stem preparation
-- Drum-to-MIDI transcription from a project or existing stem
+- Drum-to-MIDI transcription from a project or existing stem. Leave BPM empty to
+  use the analyzed tempo; the job log shows the tempo to set in Logic
 - Project ZIP/archive creation
 - Environment diagnostics
 - Background execution with live command output
@@ -42,7 +43,7 @@ analysis runs. `cover doctor` reports whether the worker is available.
 
 ## Listening workspace
 
-Choose a project in the header and open **Review**. The selected project is
+Choose a project in the top bar and open **Review**. The selected project is
 remembered when the page is refreshed.
 
 - **Downloaded song** plays the source file from `01_Source_Audio`.
@@ -86,13 +87,13 @@ show the complete 0–12 fret neck or a smaller practice area. Guitar tuning
 presets include Standard, Drop D, E-flat and D Standard, DADGAD, Open G, and
 Open D. Bass includes Standard, Drop D, E-flat Standard, D Standard, Drop C,
 Drop B, and five-string tuning. Choose Custom to enter any tuning from the
-lowest string to the highest. Root notes are red and other scale tones are white.
+lowest string to the highest. The key root is red and other scale tones are white.
 
 The map remains visible during playback and follows the analyzed timeline with
 a live bar-and-beat indicator. Analysis also estimates a beat-aligned chord
 timeline from the **Other** stem when available, or from the source mix as a
-fallback. Review shows the current and next chord while playing; current chord
-tones turn amber and the chord root turns red on the fretboard or keyboard.
+fallback. Review shows the current chord on the left of the lyrics and the next chord on the right while playing; current chord
+tones turn amber and the chord root is ringed on the fretboard or keyboard.
 Uncheck **Highlight live chord tones** to retain the chord display without
 changing the key/scale map. This preference is saved separately per project.
 Hover over the current chord to see its confidence estimate.

@@ -8,6 +8,280 @@ Author: Jaime Castellanos
 
 ---
 
+# Handover: Start Here
+
+Read this section first if you are picking the project up on another computer
+or are an AI assistant new to it. It describes the state on 2026-12-22, built
+on top of commit `25c849c`.
+
+More detail lives in:
+
+- [CLAUDE.md](CLAUDE.md): short architecture notes and gotchas for AI assistants.
+- [cover/GUI.md](cover/GUI.md): every GUI feature.
+- [cover/DRUM_TRANSCRIPTION.md](cover/DRUM_TRANSCRIPTION.md): drum MIDI setup, options, and accuracy checks.
+
+## Current state
+
+Two pieces of work were finished after commit `25c849c`. Both were written on a
+computer without FFmpeg, UVR, ADTOF, Beat This, or real songs, so neither has
+been tried on a real project yet.
+
+| Work | Main files | Status |
+| --- | --- | --- |
+| GUI redesign | `cover/services/gui_page.py` | Checked in a browser with a made-up demo song |
+| Drum MIDI accuracy | `cover/services/drums.py`, `drum_midi.py`, `drum_tempo.py`, `drum_refine.py`, `drum_accuracy.py`, `song_analysis.py`, `cover/commands/drums.py` | Unit tested, and measured on generated songs |
+
+To confirm that this copy contains both, run `cover drums-check --help`. The
+command exists only in the new version. If it is missing, follow the next
+section.
+
+## Bring this version over from a USB drive
+
+The editing computer cannot push to GitHub, so this version arrives as a copied
+folder. **Do not delete or overwrite the existing `~/Developer/cover-tools`.** It
+holds the `.venv` that the Dock launcher uses, and maybe local changes. Update
+it from the copy instead:
+
+1. Copy the `cover-tools` folder from the USB drive to
+   `~/Downloads/cover-tools-new`.
+2. Check the existing project for local work. If this lists changed source files
+   or unpushed commits, show them to the owner before going on. Changes to
+   `__pycache__` or `cover_tools.egg-info/` are harmless.
+
+   ```bash
+   cd ~/Developer/cover-tools
+   git status
+   git log --oneline origin/main..main
+   ```
+
+3. Bring in the new commits. This keeps `.venv` and all history:
+
+   ```bash
+   git pull --ff-only ~/Downloads/cover-tools-new main
+   ```
+
+   If Git refuses, do not force it. Local work overlaps with the new version, so
+   compare the two and merge them with the owner's agreement.
+4. Continue with the setup and tests below. When everything works and the owner
+   agrees, run `git push` from this computer, then delete the copy in Downloads.
+
+Song projects live in `~/Music/CoverProjects`, so this does not touch them.
+
+## Working agreements
+
+These are the owner's decisions. Follow them unless the owner changes them.
+
+- Commit only when the owner asks. Do not add co-author or other attribution
+  lines to commit messages.
+- CoverForge runs on the owner's music computer. Any computer used only to edit
+  the code gets no software installs.
+- Do not claim better accuracy on real songs unless it was measured on them.
+- Ask before adding a new model or a large dependency. Explain its benefit and
+  its cost first.
+- Keep existing CLI options, GUI controls, and output file names working.
+- Never modify the downloaded source or the stems. Write new files instead.
+- Keep everything local: no uploads, and no web fonts or scripts in the GUI.
+
+## Set up on the music computer
+
+This assumes macOS, Python 3.11 or newer, `uv`, Ultimate Vocal Remover, and
+`yt-dlp`, `ffmpeg`, and `ffprobe` on `PATH`.
+
+```bash
+cd ~/Developer/cover-tools
+uv venv                      # Only if .venv does not exist yet
+uv pip install -e .          # Must be editable; config.toml is found next to the source
+source .venv/bin/activate
+cover doctor
+```
+
+`uv sync` and `uv run cover` do not install the `cover` command, because
+`pyproject.toml` has no build system.
+
+The two machine-learning workers are separate installs. Do not add them or
+PyTorch to `pyproject.toml`.
+
+- **ADTOF** is required for drum MIDI. Use the pinned install command in
+  [DRUM_TRANSCRIPTION.md](cover/DRUM_TRANSCRIPTION.md).
+- **Beat This** is optional but recommended for tempo and beats. See
+  [Optional ML beat tracking](#optional-ml-beat-tracking).
+
+Restart the GUI after updating, because a running server keeps serving
+the old page.
+
+## Run the tests
+
+```bash
+python -m unittest discover -s cover/tests -t .
+```
+
+There are 52 tests. On the editing computer 51 passed, and
+`test_analysis_cache_uses_fingerprint_and_settings` failed only because
+`ffprobe` is missing there. With FFmpeg installed, all 52 should pass; treat any
+failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
+
+## How the code fits together
+
+- `cover/cli.py` registers the commands. `cover/commands/` holds thin wrappers,
+  and `cover/services/` holds the logic.
+- There is no database. Each song is a folder below `Active/`, and features
+  share data through the files in it.
+- Settings come from `config.toml`. The code does not read `.env`.
+- The GUI server is `cover/services/gui.py`, built on Python's standard library.
+  The whole page (HTML, CSS, and JavaScript) is one string in
+  `cover/services/gui_page.py`. The `INDEX_HTML` inside `gui.py` is an unused
+  old version; do not edit it.
+- GUI jobs run as `python -m cover <command>`. A new CLI option reaches the GUI
+  only if `build_command` in `gui.py` also passes it. Jobs cannot answer prompts.
+
+| Path in a song folder | Contents |
+| --- | --- |
+| `01_Source_Audio/` | `<name>_SOURCE.wav` |
+| `02_Short_Edit/` | `*SHORT_MASTER*.wav`; UVR uses it instead of the source when present |
+| `03_Stems/` | Stems exported by hand from UVR |
+| `03_Stems/MIDI/` | `drums.mid` and `drums.analysis.json` |
+| `04_DAW_Project/song.analysis.json` | Tempo, beats, meter, key, and chords |
+| `04_DAW_Project/Analysis/` | Loudness, peak, and silence measurements |
+| `05_Performance/` | `lyrics.lrc` and `performance.json` |
+| `06_Exports/Recording/`, `06_Exports/Live/` | Export packages, each with a `manifest.json` |
+| `coverforge.session.json` | Saved mixer and Study settings |
+| `.coverforge-cache/` | Pitch-shifted copies; safe to rebuild |
+
+Stem roles come from the filename (`drum`, `vocal`, `guitar` or `gtr`, `other`),
+so keep those words in the stem names.
+
+Two features are called "analyze". `cover analyze` and **Analyze source** measure
+loudness and format. **Analyze song** finds tempo, key, and chords, and exists
+only in the GUI.
+
+## GUI design decisions
+
+The owner asked for a dark neutral look with more character. An earlier version
+with a sidebar was replaced, as were a heavy condensed typeface and DIN.
+
+- **Layout:** one top bar holds the project picker, page tabs, and Activity.
+  Pages use the full width and are divided by thin lines, not rounded cards.
+- **Review:** current chord on the left, lyrics in the middle, next chord on the
+  right. Below are the fretboard or piano, the mixer strips, and the playback
+  bar. It must fit a 1440×900 window without scrolling.
+- **Typeface:** Avenir Next, with the standard system font for body text and for
+  the notes on the fretboard and piano. Both come with macOS.
+- **Colors:** red marks the main button, the current page, the playhead, and the
+  key root. Amber marks solo, the live chord, loops, and warnings. Green means
+  done. A pressed mute button is white.
+- **Smaller windows:** the layout changes at 1240, 900, and 620 pixels wide and
+  below 850 pixels high. Playback stays pinned to the bottom.
+
+The colors, fonts, and spacing are variables at the top of the `<style>` block
+in `gui_page.py`. The page is a raw Python string, so it cannot contain `"""`.
+
+## Drum MIDI: what changed and why
+
+The owner reported bad timing, missed hits, extra hits, and wrong drums. These
+causes were confirmed in the code or by measurement:
+
+| Cause | Fix |
+| --- | --- |
+| Every MIDI file was stamped 120 BPM, so drums drifted in Logic | The file stores the song's tempo, chosen by `choose_tempo` in `drums.py` |
+| The analyzed BPM could be up to 2% wrong | `fit_tempo` in `drum_tempo.py` fits a line through all beats |
+| Quiet stems and sections lost hits | A temporary, louder copy is sent to ADTOF |
+| Hits landed 4–7 ms early, on a 10 ms grid | Each hit moves to its attack in the audio |
+| Rides, open hats, and toms were merged, with one fixed velocity | `drum_refine.py` separates them and measures velocity from the audio |
+
+How a run works: stem → level-matched temporary copy → ADTOF → timing,
+velocity, and drum corrections → tempo → `drums.mid`. Notes are never quantized.
+The corrections do not add hits ADTOF missed or remove hits it invented.
+
+Accuracy was measured with ADTOF's real weights, run through a separate copy of
+its model code, on 16 songs generated from Logic's drum samples. **These are not
+results from real recordings**, and the rules were tuned while looking at them.
+F combines missed and extra hits; 100% is perfect.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Acoustic kits, F with Logic at the song's tempo | 31% | 88% |
+| Electronic kits, F with Logic at the song's tempo | 25% | 78% |
+| Acoustic kits, F measured in seconds | 97% | 97% |
+| Acoustic kits, 20 dB too quiet, F measured in seconds | 88% | 97% |
+| Electronic kits, F measured in seconds | 78% | 78% |
+| Average timing error, acoustic kits | 5.0 ms | 2.4 ms |
+| Exact drum correct among matched hits, acoustic kits | 70% | 97% |
+
+Most of the gain comes from the tempo fix. Detection at normal volume barely
+changed. The scripts and samples behind this table are not in the repository;
+use `cover drums-check` for repeatable checks.
+
+## Check first on a real song
+
+Nothing in this list has been confirmed yet.
+
+1. Run the tests, then `cover drums-check --self-test`. The self-test needs
+   ADTOF and uses simple synthetic drums, so use it to compare versions, not to
+   judge quality. Cymbals score low in it.
+2. Open an existing project and click **Analyze again**. A BPM saved by the old
+   version may be wrong.
+3. In Prepare, leave BPM empty, tick **Replace existing MIDI**, and generate.
+   This overwrites `drums.mid`, so copy it first if it was edited by hand.
+4. Read the tempo in the job log. If it is half or double the real tempo, enter
+   the right BPM and generate again.
+5. Set Logic to that tempo, then import the MIDI at the same position as the
+   drum stem. Listen at the start and at the end of the song.
+6. To see what the audio corrections do, write a second file and compare:
+
+   ```bash
+   cover drums --input /path/to/Drums.wav --output /path/to/plain.mid --no-refine --bpm 120
+   ```
+
+   Use the song's real BPM in place of 120.
+7. Correct a section by hand and score the generated file. The reference must
+   cover the same part of the song as the generated MIDI:
+
+   ```bash
+   cover drums-check --name my-song --reference /path/to/corrected.mid
+   ```
+
+8. In the GUI, check pitch shifting, UVR preparation, Logic timecode, both
+   export packages, and full-screen lyrics. If you use Safari or Firefox, also
+   check the faders.
+
+## Known limits
+
+- The tempo estimated from hits can be half or double. In the 16 test songs, one
+  at 72 BPM was read as 144.
+- `drums.mid` stores one constant tempo. If the song's tempo varies, the command
+  warns, and the notes drift unless Logic uses Smart Tempo or the file's tempo.
+- Without Beat This, tempo and beats come from only the first 120 seconds.
+- ADTOF often hears electronic rides as hi-hats. Mid and high toms are sometimes
+  swapped, and open hi-hats on electronic kits are often wrong.
+- Chord detection knows only major and minor triads.
+- `cover finish --delete-active` deletes the song folder right after zipping,
+  without checking the ZIP.
+- `cover archive` and `cover backup` do not exist yet; their files are empty.
+- `[tools].ffmpeg` in `config.toml` is ignored by analysis, exports, drum MIDI,
+  and pitch shifting, which call `ffmpeg` by name.
+- Some generated files (`__pycache__`, `cover_tools.egg-info/`) and `.env` are
+  tracked by Git, so running the project can show changes. Leave them out of
+  commits.
+- When you change what the exports or measurements produce, raise
+  `PIPELINE_VERSION` (`audio_pipeline.py`) or `ANALYZER_VERSION`
+  (`audio_probe.py`). Otherwise old cached results are reused.
+
+## Next steps
+
+1. Work through the checks above and note which song and which errors you hear:
+   timing, missed hits, extra hits, or wrong drums.
+2. For missed or extra hits, adjust the thresholds first (kick, snare, toms,
+   hi-hat, cymbals). For missing ghost notes try `.22,.12,.32,.22,.30`.
+3. If results are still poor, consider splitting the drum stem into kick, snare,
+   toms, hi-hat, ride, and crash before transcription. One
+   [study](https://arxiv.org/html/2509.24853v1) reports only a small gain for
+   ADTOF (0.87 to 0.89, and 0.84 to 0.85), and
+   [such models exist](https://mvsep.com/algorithms/29). It means another model
+   download and slower runs, so the owner decides.
+4. Other planned work is in the [TODO](#todo) list.
+
+---
+
 # Local GUI
 
 ## Open From the Dock
@@ -116,7 +390,7 @@ also checks automatically every four seconds, so files exported by UVR or a DAW
 appear without reloading the entire page.
 
 Automatic refresh never interrupts playback or an active count-in. When new
-files arrive during playback, the header reports that a refresh is pending and
+files arrive during playback, the top bar reports that a refresh is pending and
 the mixer updates after playback stops. The project list itself refreshes every
 ten seconds.
 
@@ -244,9 +518,10 @@ cover doctor
 
 Checks:
 
-- Python
 - yt-dlp
 - ffmpeg
+- ADTOF (drum MIDI)
+- Beat This (beat tracking)
 - Workspace
 - Archive
 
@@ -278,6 +553,7 @@ Active/heykids
 03_Stems
 04_DAW_Project
 05_Video
+05_Performance (added when lyrics are saved)
 06_Exports
 07_Final
 ```
@@ -382,6 +658,18 @@ Done.
 
 ---
 
+## Generate drum MIDI
+
+```bash
+cover drums -n heykids
+```
+
+Writes `03_Stems/MIDI/drums.mid` and prints the tempo to set in Logic before
+importing it. Add `--force` to replace an earlier file. See
+[DRUM_TRANSCRIPTION.md](cover/DRUM_TRANSCRIPTION.md).
+
+---
+
 # yt-dlp
 
 Download WAV
@@ -440,8 +728,10 @@ git status
 
 Commit
 
+Add files by name. `git add .` also picks up tracked cache files.
+
 ```bash
-git add .
+git add README.md cover/services/drums.py
 
 git commit -m "Describe changes"
 ```
@@ -518,18 +808,18 @@ Project Source Audio
     - show yt-dlp version
     - show ffmpeg version
     - show free SSD space
-    - detect HDD mounted
+    - [x] detect HDD mounted
 
 - [ ] cover new
     - Artist field
     - Song field
     - Auto folder naming
-    - Copy source into project
+    - [x] Copy source into project
     - Create Logic template
 
 - [ ] Logic integration
 
-- [ ] UVR integration
+- [ ] UVR integration (opens UVR with the input path copied; separation and export are manual)
 
 - [ ] DaVinci integration
 
