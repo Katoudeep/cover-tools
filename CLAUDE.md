@@ -46,6 +46,8 @@ Stem roles are inferred from filename substrings (`drum`, `vocal`, `guitar`/`gtr
 - `POST /api/jobs` starts a background job. `build_command` validates parameters and builds an argument list that `JobManager` runs as `python -m cover <command>`. A new CLI option therefore needs a matching change in `build_command` to reach the GUI. Jobs have no stdin, so commands must not prompt.
 - Other endpoints (session, lyrics, pitch preview, musical analysis) call services directly in the request thread.
 
+**Improvise page.** This is the one part of the frontend outside `gui_page.py`. `cover/static/improvise_theory.js` holds the music rules (spelling, chords, scales, band patterns) with no page or audio code; `improvise.js` holds playback and controls; `sounds/*.json` holds MP3 notes as base64. These files are not in Git: `cover sounds` (`cover/services/sounds.py`) downloads pinned, checksum-verified versions, and the page falls back to generated sounds without them. Do not commit them (credits in `sounds/CREDITS.md`). The server only serves names listed in `STATIC_FILES` in `gui.py`. It shares `drawInstrument`, `tuningOptions`, `noteIndex`, and the `IMPROV_*` tables with Review, so check both pages when changing those. `cover/tests/test_improvise.py` runs the theory file through macOS `osascript`.
+
 Project names and media paths from requests must go through `_project_folder` / `resolve_project_media`, which block path traversal.
 
 **Export pipeline** (`audio_pipeline.py`, measurements in `audio_probe.py`). Invariants:

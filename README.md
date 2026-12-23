@@ -11,8 +11,7 @@ Author: Jaime Castellanos
 # Handover: Start Here
 
 Read this section first if you are picking the project up on another computer
-or are an AI assistant new to it. It describes the state on 2026-12-22, built
-on top of commit `25c849c`.
+or are an AI assistant new to it. It describes the state on 2026-12-23.
 
 More detail lives in:
 
@@ -22,23 +21,24 @@ More detail lives in:
 
 ## Current state
 
-Two pieces of work were finished after commit `25c849c`. Both were written on a
-computer without FFmpeg, UVR, ADTOF, Beat This, or real songs, so neither has
-been tried on a real project yet.
+The code is edited on a computer without FFmpeg, UVR, ADTOF, Beat This, or real
+songs. On 2026-12-23 the owner confirmed that the redesign and drum version works
+on the music computer. No accuracy score from a real song has been recorded yet.
 
 | Work | Main files | Status |
 | --- | --- | --- |
-| GUI redesign | `cover/services/gui_page.py` | Checked in a browser with a made-up demo song |
+| GUI redesign | `cover/services/gui_page.py` | Confirmed by the owner on the music computer |
+| Rehearsal dialog and Logic session card | `cover/services/gui_page.py` | Added on the music computer (`a6073bc`) |
+| Improvise page | `cover/static/`, `cover/services/sounds.py`, `gui.py`, `gui_page.py` | New. Tested in a browser; needs `cover sounds` once per computer |
 | Drum MIDI accuracy | `cover/services/drums.py`, `drum_midi.py`, `drum_tempo.py`, `drum_refine.py`, `drum_accuracy.py`, `song_analysis.py`, `cover/commands/drums.py` | Unit tested, and measured on generated songs |
 
-To confirm that this copy contains both, run `cover drums-check --help`. The
-command exists only in the new version. If it is missing, follow the next
-section.
+To confirm that this copy is current, look for an **Improvise** tab in the GUI
+after restarting it. If it is missing, follow the next section.
 
 ## Bring this version over from a USB drive
 
-The editing computer cannot push to GitHub, so this version arrives as a copied
-folder. **Do not delete or overwrite the existing `~/Developer/cover-tools`.** It
+The editing computer can pull from GitHub but cannot push, so new work from it
+arrives as a copied folder. **Do not delete or overwrite the existing `~/Developer/cover-tools`.** It
 holds the `.venv` that the Dock launcher uses, and maybe local changes. Update
 it from the copy instead:
 
@@ -62,7 +62,9 @@ it from the copy instead:
 
    If Git refuses, do not force it. Local work overlaps with the new version, so
    compare the two and merge them with the owner's agreement.
-4. Continue with the setup and tests below. When everything works and the owner
+4. Install the instrument sounds, which are not in Git. See
+   [Install the Improvise sounds](#install-the-improvise-sounds).
+5. Continue with the setup and tests below. When everything works and the owner
    agrees, run `git push` from this computer, then delete the copy in Downloads.
 
 Song projects live in `~/Music/CoverProjects`, so this does not touch them.
@@ -109,15 +111,35 @@ PyTorch to `pyproject.toml`.
 Restart the GUI after updating, because a running server keeps serving
 the old page.
 
+## Install the Improvise sounds
+
+The recorded bass, guitar, piano, and drums are kept out of Git so the repository
+stays small. Install them once on each computer, with the project's `.venv`
+active:
+
+```bash
+python -m cover sounds
+```
+
+- It needs internet once and downloads about 8 MB. It keeps about 1.1 MB in
+  `cover/static/sounds/` and installs no programs or Python packages.
+- Every download is pinned to one version and its checksum is verified.
+- `cover doctor` then shows **Improvise sounds** with a check mark. Restart the
+  GUI or reload the page afterwards.
+- Without them the page still plays, on simple generated sounds, and shows a
+  **Download sounds** button that runs the same command.
+- To repair damaged files, run `python -m cover sounds --force`.
+- Do not commit the `.json` sound files. `.gitignore` already excludes them.
+
 ## Run the tests
 
 ```bash
 python -m unittest discover -s cover/tests -t .
 ```
 
-There are 52 tests. On the editing computer 51 passed, and
+There are 66 tests. On the editing computer 65 passed, and
 `test_analysis_cache_uses_fingerprint_and_settings` failed only because
-`ffprobe` is missing there. With FFmpeg installed, all 52 should pass; treat any
+`ffprobe` is missing there. With FFmpeg installed, all 66 should pass; treat any
 failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
 
 ## How the code fits together
@@ -131,6 +153,8 @@ failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
   The whole page (HTML, CSS, and JavaScript) is one string in
   `cover/services/gui_page.py`. The `INDEX_HTML` inside `gui.py` is an unused
   old version; do not edit it.
+- The Improvise page is separate: its code and styles are in
+  `cover/static/`, and `cover/services/sounds.py` downloads its sounds. New files there must be added to `STATIC_FILES` in `gui.py`.
 - GUI jobs run as `python -m cover <command>`. A new CLI option reaches the GUI
   only if `build_command` in `gui.py` also passes it. Jobs cannot answer prompts.
 
@@ -211,9 +235,41 @@ Most of the gain comes from the tempo fix. Detection at normal volume barely
 changed. The scripts and samples behind this table are not in the repository;
 use `cover drums-check` for repeatable checks.
 
+## Improvise: design and next steps
+
+The page generates its own backing tracks, so the instrument always knows the
+exact chord. YouTube was rejected because its chords and timing are unknown and
+its developer rules forbid apps to download or separate audio. AI music models
+gave no way to set exact chords. How to use the page is in
+[GUI.md](cover/GUI.md#improvise).
+
+- Chords are stored as numbers relative to the key, never as fixed notes.
+- *Follow the chords* swaps a scale note for the chord's version of the same
+  letter. Seventh chords in a major blues use their own Mixolydian scale instead.
+- Notes are queued on the audio clock about 0.2 seconds ahead, and further ahead
+  when the tab is hidden. Do not time notes with `setTimeout`.
+- Bass, guitar, piano, and drums are FluidR3 samples (CC BY 3.0, keep
+  `cover/static/sounds/CREDITS.md`). `cover sounds` downloads them. Generated
+  sounds take over for any file that is missing.
+- Each style has two versions of its bar for every instrument, plus fills, in
+  `STYLES` in `improvise_theory.js`. To add a style, add an entry there.
+- Each round is a block with its own key, prepared before it starts, so the bass
+  can lead into the new key and the page can show it early.
+- Song chords come from `song.analysis.json`: at most two per bar, and only major
+  and minor, because that is all the analysis detects.
+
+Planned next, in this order:
+
+1. Fading help: hide the notes, then the chord names.
+2. Export the backing track as MIDI for Logic.
+3. Styles in 3/4 and 6/8. Everything is in 4/4 now.
+
+Still to be judged by a player: the sound, the balance, and the feel of each style.
+Song chords were tested on a demo analysis, not on a real song.
+
 ## Check first on a real song
 
-Nothing in this list has been confirmed yet.
+These checks have no recorded results yet.
 
 1. Run the tests, then `cover drums-check --self-test`. The self-test needs
    ADTOF and uses simple synthetic drums, so use it to compare versions, not to
@@ -327,6 +383,8 @@ The GUI provides:
   preservation, and A/B loops.
 - Key-aware guitar, bass, and piano scale maps with a live bar/beat indicator
   for improvisation practice.
+- An Improvise page with generated backing tracks in any key, automatic key
+  changes, chords from analyzed songs, chord-aware scales, and guide tones.
 - Per-project mixer and Study settings that return when a project is reopened.
 - Background job output, diagnostics, and safe project archiving.
 - Non-destructive technical source analysis, stem timeline validation, and

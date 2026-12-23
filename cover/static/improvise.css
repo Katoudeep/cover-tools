@@ -1,0 +1,70 @@
+/* Improvise: the generated band on top, the instrument in the middle, the console and playback below. */
+#improvise.active{flex:1;display:flex;flex-direction:column}
+#improvise [hidden]{display:none}
+#improvise-content{flex:1;display:flex;flex-direction:column}
+.jam-controls{display:grid;grid-template-columns:80px 100px minmax(170px,1.3fr) minmax(140px,1fr) minmax(250px,1.2fr) auto;align-items:end;gap:18px;padding:14px 0}
+.jam-controls .study-field,.jam-neck .study-field{width:auto}
+.jam-controls .check{min-height:34px;white-space:nowrap}
+.jam-custom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px 18px;padding-bottom:14px}
+.jam-custom input,.jam-custom select{min-height:34px;font-size:14px}
+.jam-song{grid-template-columns:minmax(160px,.8fr) minmax(200px,1.5fr) auto auto minmax(200px,1.2fr)}
+.jam-range{display:flex;align-items:center;gap:8px}.jam-range input{width:68px}
+.jam-pair{display:flex;gap:8px}
+.jam-custom .hint.bad{color:var(--red-text)}
+.jam-stage{border-top:1px solid var(--line);min-height:146px}
+.jam-stage .stage-chord strong{font-size:52px;white-space:nowrap}
+#jam-now{color:var(--amber)}.jam-stage .improv-pulse{justify-content:flex-start}
+/* The chord should stand out from the scale around it at a glance. */
+.jam-neck .tone.scale{width:25px;height:25px;background:#a5a5a5;font-size:12px}
+.jam-neck .piano-key .tone.scale{background:#8b8a90}.jam-neck .piano-key.black .tone.scale{background:#c4c4c4}
+.jam-neck .tone.root{width:29px;height:29px;font-size:13px}
+.jam-legend-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 18px}
+.jam-install{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:12px;color:var(--amber);font-size:14px}#jam-next{color:#858585}
+.jam-stage small{color:var(--muted);font-size:14px}.jam-stage small.turn{color:var(--amber)}
+.jam-stage .stage-chord strong.wide{font-size:32px;line-height:52px}
+.jam-chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:center;gap:1px;max-height:210px;padding:14px 20px;overflow-y:auto}
+.jam-chart.long{grid-template-columns:repeat(8,minmax(0,1fr))}
+.jam-bar{display:flex;align-items:center;justify-content:space-evenly;gap:4px;min-width:0;min-height:38px;padding:5px 6px;border:0;border-left:2px solid #4a4a4a;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.jam-bar:hover{background:#262626}
+.jam-bar span{display:grid;justify-items:center;min-width:0;font:700 17px/1.15 var(--display);white-space:nowrap}
+.jam-bar i{color:var(--muted);font:12px/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.jam-bar.now{background:#2b2518}.jam-bar span.now{color:var(--amber)}
+.jam-chart.short .jam-bar{min-height:74px}.jam-chart.short .jam-bar span{font-size:25px}.jam-chart.short .jam-bar i{margin-top:3px;font-size:13px}
+.jam-chart.long .jam-bar{min-height:34px;padding:3px}.jam-chart.long .jam-bar span{font-size:14px}
+.jam-neck{margin-top:14px}
+.tone.goal{border:2px dashed #d8d8d8;background:#1b1b1bcc;color:var(--ink)}
+.tone.stays{box-shadow:0 0 0 2px #201d1b,0 0 0 4px #f2f2f2}
+.piano-key .tone.goal{background:#2a2a2a}
+.legend-dot.goal{background:none;border:2px dashed #d8d8d8}
+.legend-dot.stays{background:var(--amber);box-shadow:0 0 0 2px #131313,0 0 0 3px #f2f2f2}
+.jam-mixer .channel{grid-template-columns:minmax(0,1fr) 32px}.jam-mixer .channel:has(select){grid-template-columns:auto minmax(0,1fr) 32px}
+.jam-mixer .channel select{justify-self:end;width:auto;max-width:100%;min-height:30px;padding:0 6px;font-size:13px}
+@media(min-width:1241px) and (min-height:880px){.jam-neck .fretboard{--string:43px}}
+.transport.jam-transport{grid-template-columns:auto minmax(150px,auto) minmax(220px,1fr) auto auto 190px;gap:8px 18px}
+#jam-play{min-width:132px;min-height:44px;font:700 17px/1 var(--display)}
+.jam-tempo{display:grid;grid-template-columns:auto 76px minmax(0,1fr);align-items:center;gap:10px}
+.jam-tempo input,.jam-count select{min-height:34px;padding:0 8px;font-size:14px}
+.jam-tempo input[type=range]{min-height:24px;padding:0}
+.jam-count{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.jam-message{min-height:20px;margin-top:8px;color:var(--red-text);font-size:14px}
+.jam-message:empty{display:none}
+@media(max-width:1240px){
+  .jam-controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .jam-song{grid-template-columns:1fr 1.4fr auto}
+  .jam-controls>:has(.jam-pair){grid-column:1/-1}
+  .jam-stage .stage-chord strong{font-size:40px}.jam-stage .stage-chord strong.wide{font-size:26px;line-height:40px}
+  .transport.jam-transport{grid-template-columns:auto minmax(130px,auto) minmax(0,1fr) auto 110px}
+  .jam-transport .master{grid-column:auto}
+  #jam-tap{display:none}.jam-transport .master label{display:none}
+}
+@media(max-width:900px){
+  .jam-chart{grid-column:1/-1;grid-row:1;border-bottom:1px solid var(--line)}
+  .jam-custom,.jam-song{grid-template-columns:minmax(0,1fr)}
+  .transport.jam-transport{grid-template-columns:auto minmax(0,1fr)}
+  .jam-transport .jam-tempo{grid-column:1/-1}.jam-transport .master{display:none}
+}
+@media(max-width:620px){
+  .jam-controls{grid-template-columns:1fr 1fr}
+  .jam-chart.long{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .jam-chart{padding:10px 0}.jam-bar span{font-size:15px}
+}

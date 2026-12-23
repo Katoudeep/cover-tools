@@ -6,6 +6,7 @@ from cover.commands.drums import drums, drums_check
 from cover.commands.finish import finish
 from cover.commands.gui import gui
 from cover.commands.new import new
+from cover.commands.sounds import sounds
 from cover.commands.uvr import uvr
 
 app = typer.Typer(help="Cover production helper CLI")
@@ -18,5 +19,6 @@ app.command("new")(new)
 app.command("finish")(finish)
 app.command("gui")(gui)
 app.command("prepare")(prepare)
+app.command("sounds")(sounds)
 app.command("uvr")(uvr)
 app.command("validate")(validate)

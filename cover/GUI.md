@@ -50,6 +50,47 @@ remembered when the page is refreshed.
 - **Stem mixer** loads audio files from `03_Stems`. Play, pause, stop, and seek are shared across all stems; each stem can be muted, soloed, or adjusted independently.
 - **MIDI drum preview** follows the same playhead and renders `.mid` drum-channel notes using built-in kick, snare, hi-hat, tom, and cymbal voices. Each instrument group can be enabled or disabled.
 
+## Improvise
+
+**Improvise** plays a generated band (drums, bass, and chords) in any key while
+the guitar, bass, or piano shows what to play. It needs no song project and no
+FFmpeg. Run `cover sounds` once, or click **Download sounds** on the page, to get
+the recorded instruments (about 8 MB). Without them it plays simple generated
+sounds. After that it needs no internet.
+
+- **Key, Mode, Progression:** nine major and seven minor progressions, or **Your
+  own**. Type chord numbers (`i VI III VII`) or names (`Am F C G`). Names are
+  stored as numbers, so the progression moves when you change the key.
+- **Several chords in a bar:** divide the bars with `|`, as in
+  `ii7 V7 | Imaj7 | %`. `%` repeats the previous bar. In a minor key, `III`, `VI`,
+  and `VII` already mean the flat ones.
+- **From my songs:** choose an analyzed song. Its key and tempo are set, and you
+  pick a repeated part or a range of bars. Change the key to practice it elsewhere.
+  The chords are estimated and only major or minor; **Edit chords** lets you
+  correct them. Your song analysis is not changed.
+- **Change key:** move up a fourth, up a half step, or to any key, every one, two,
+  or four rounds. The coming key appears under **Next**. Stop returns to your key.
+- **Style:** Rock, Driving rock, Blues shuffle, Slow blues 12/8, Funk, Soul,
+  Ballad, Bossa nova, or Jazz swing, all counted in four.
+  Choosing a style also sets a typical tempo.
+- **Add 7ths** turns plain chords into the seventh chords that fit the key.
+- **Show** decides what the instrument displays:
+  - *Scale and chord*: every note that fits, with the current chord in amber.
+  - *Chord tones*: only the notes of the current chord.
+  - *Guide tones*: the third and seventh in amber, and dashed markers where they
+    move in the next chord. A white ring means the note stays the same.
+- **Show intervals** labels notes by their place in the chord (R, 3, 5, ♭7)
+  instead of by name.
+- **Scale:** *Follow the chords* changes notes when the harmony does. E7 in A
+  minor turns G into G♯, and each chord of a blues gets its own scale. The other
+  choices keep one fixed scale.
+- **Mixer:** mute the part you are playing yourself. The click starts muted; the
+  count-in is always heard.
+- **Space** starts and stops the band.
+- Click a bar to preview its chord, or to jump there while playing.
+
+Settings are remembered in the browser. Leaving the page stops the band.
+
 ## Song analysis and Study mode
 
 Select a project and use **Analyze song** on Overview. CoverForge prefers the

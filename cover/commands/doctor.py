@@ -4,6 +4,7 @@ from rich.console import Console
 from cover.services.config import get_workspace_paths, get_archive_paths, get_tools
 from cover.services.drums import DrumTranscriptionError, resolve_adtof_executable
 from cover.services.song_analysis import beat_model_executable
+from cover.services.sounds import missing_sounds
 
 console = Console()
 
@@ -33,6 +34,12 @@ def doctor() -> None:
         console.print(f"✅ Beat This: {beat_model}")
     else:
         console.print("⚠️ Beat This: not installed (using basic beat fallback)")
+
+    absent = missing_sounds()
+    if absent:
+        console.print(f"⚠️ Improvise sounds: missing {', '.join(absent)} (run: cover sounds)")
+    else:
+        console.print("✅ Improvise sounds")
 
     console.print("\n[bold]Workspace - Mac SSD[/bold]")
     for name, path in workspace.items():

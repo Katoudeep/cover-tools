@@ -232,6 +232,8 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
         if params.get("delete_active") is True:
             command.append("--delete-active")
         return command, f"Archive {name}"
+    if action == "sounds":
+        return base + ["sounds"], "Download instrument sounds"
     if action == "doctor":
         return base + ["doctor"], "Environment diagnostics"
     raise ValueError("Unknown action.")
@@ -239,6 +241,11 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
 
 JOBS = JobManager()
 
+STATIC_ROOT = Path(__file__).resolve().parents[1] / "static"
+STATIC_FILES = {
+    "improvise.css", "improvise.js", "improvise_theory.js",
+    "sounds/bass.json", "sounds/drums.json", "sounds/guitar.json", "sounds/piano.json",
+}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg"}
 SESSION_FILE = "coverforge.session.json"
 
@@ -502,6 +509,16 @@ class GuiHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            return
+        if parsed.path.startswith("/static/"):
+            name = parsed.path.removeprefix("/static/")
+            if name not in STATIC_FILES or not (STATIC_ROOT / name).is_file():
+                self._json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+                return
+            try:
+                self._file(STATIC_ROOT / name)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
             return
         if parsed.path == "/api/jobs":
             self._json(JOBS.list())
