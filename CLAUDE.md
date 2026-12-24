@@ -60,6 +60,8 @@ Project names and media paths from requests must go through `_project_folder` / 
 
 **Harmony.** `harmony.py` finds tuning, key, and chords. `chord_correction.py` applies `chords.correction.json` in `load_analysis`, after the beat correction; edits are time ranges laid over the detected chords. Chord names can end in any suffix of `chord_correction.SUFFIXES`; keep that list, `chordName` in `chords.js`, and `CHORD_TONES` in `gui_page.py` the same.
 
+**Replacing and removing songs.** `song_files.py` decides what CoverForge can make again (`MADE_AGAIN`) and what is the user's own work. When a feature writes a new file into a project, add it to `MADE_AGAIN`, or a reload will keep it as the user's. Files are first moved aside together, so a failure can put them back.
+
 **ML workers stay out of this environment.** ADTOF (drums) and Beat This (beats) are installed separately with `uv tool install` on Python 3.12 and called as subprocesses, so do not add PyTorch as a dependency. ADTOF is required for `cover drums`; musical analysis falls back to a built-in onset tracker without Beat This. See `cover/DRUM_TRANSCRIPTION.md` and `cover/GUI.md` for setup and feature details.
 
 **Configuration** comes from the tracked `config.toml` (workspace, archive drive, and tool paths). `.env` is not read by the code. `audio_pipeline.py`, `audio_probe.py`, `song_analysis.py`, and the GUI pitch preview call `ffmpeg`/`ffprobe` by name and ignore `[tools].ffmpeg`.

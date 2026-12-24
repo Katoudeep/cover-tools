@@ -33,6 +33,7 @@ on the music computer. No accuracy score from a real song has been recorded yet.
 | Volume matching | `cover/services/loudness.py`, `audio_pipeline.py`, `gui.py`, `gui_page.py` | New. Its FFmpeg steps have not run yet; see [Check volume matching](#check-volume-matching) |
 | Beat detection and beat editor | `cover/services/beat_grid.py`, `song_analysis.py`, `cover/static/beats.js` | New. Measured on generated songs only; see [Check the beat](#check-the-beat) |
 | Key, tuning, chords, and chord editor | `cover/services/harmony.py`, `chord_correction.py`, `cover/static/chords.js` | New. Measured on generated songs only; see [Check chords and key](#check-chords-and-key) |
+| Reload and remove songs | `cover/services/song_files.py`, `cover/commands/songs.py`, `cover/static/songs.js` | New. Real downloads and the macOS Trash were not tried; see [Reload or remove a song](#reload-or-remove-a-song) |
 | Drum MIDI accuracy | `cover/services/drums.py`, `drum_midi.py`, `drum_tempo.py`, `drum_refine.py`, `drum_accuracy.py`, `song_analysis.py`, `cover/commands/drums.py` | Unit tested, and measured on generated songs |
 
 To confirm that this copy is current, look for an **Improvise** tab in the GUI
@@ -140,9 +141,9 @@ python -m cover sounds
 python -m unittest discover -s cover/tests -t .
 ```
 
-There are 99 tests. On the editing computer 98 passed, and
+There are 118 tests. On the editing computer 117 passed, and
 `test_analysis_cache_uses_fingerprint_and_settings` failed only because
-`ffprobe` is missing there. With FFmpeg installed, all 99 should pass; treat any
+`ffprobe` is missing there. With FFmpeg installed, all 118 should pass; treat any
 failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
 
 ## How the code fits together
@@ -705,6 +706,27 @@ heykids_SOURCE.wav
 ```
 
 ---
+
+## Reload or remove a song
+
+In the GUI, use **Manage songs** on Overview. In Terminal:
+
+```bash
+cover reload -n heykids --keep-stems   # repeat the analysis, keep audio and stems
+cover reload -n heykids                # download again and replace the files
+cover remove -n heykids                # move the song to the Trash
+cover remove -n heykids --permanent    # free the space now; cannot be undone
+```
+
+`reload` also takes `--url` when the link is not in `README_PROJECT.md`, and
+`--everything` to replace your own files as well. What is kept is described in
+[cover/GUI.md](cover/GUI.md#manage-songs).
+
+`cover new` refuses a name that already exists, so that two songs cannot mix.
+
+First use on the music computer: try all three on a song you can lose, or on a copy
+of its folder. Check that the replaced files appear in the Trash. If macOS refuses,
+CoverForge says where the files are and deletes nothing.
 
 ## Finish a project
 

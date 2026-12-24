@@ -41,6 +41,31 @@ uv tool install beat-this --python 3.12 --with soundfile
 The `small0` model checkpoint downloads automatically the first time song
 analysis runs. `cover doctor` reports whether the worker is available.
 
+## Manage songs
+
+**Manage songs** on Overview lists every song with the space it uses. Songs made
+with an older version are marked in amber.
+
+**Reload** keeps the song's name and folder. Choose one:
+
+- **Update the analysis:** repeats volume, beat, key, chords, and the drum MIDI if
+  there is one. Audio and stems stay, so there is no UVR work. This is the right
+  choice for most songs made with an older version. Your beat and chord corrections
+  stay. The old drum MIDI goes to the Trash.
+- **Download again and replace the files:** downloads the audio, then replaces the
+  stems, drum MIDI, analysis, corrections, settings, and export packages. Separate
+  the stems again afterwards. The YouTube link comes from the project README, and
+  can be changed.
+
+Your own files stay unless you select **Also replace my own files**: short edit, DAW
+projects, lyrics, video, final files, and anything else CoverForge did not make. An
+export package with a Logic project inside also stays. Old files go to the Trash
+only after the download has finished.
+
+**Remove** takes away the whole song, including your own files, the second copy in
+`SourceAudio/YouTube_Rips`, and the Logic shortcut. Choose the Trash, which frees the
+space when you empty it, or permanent deletion. ZIP archives stay.
+
 ## Listening workspace
 
 Choose a project in the top bar and open **Review**. The selected project is

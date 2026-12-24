@@ -23,6 +23,7 @@ from cover.services.config import get_workspace_paths
 from cover.services.gui_page import INDEX_HTML as PROJECT_GUI_HTML
 from cover.services.loudness import volume_match
 from cover.services.lyrics import load_lyrics, save_lyrics
+from cover.services.song_files import describe_songs, song_folder, valid_youtube_url
 from cover.services.song_analysis import (
     analyze_project,
     load_analysis,
@@ -94,6 +95,7 @@ class Job:
     started_at: str | None = None
     finished_at: str | None = None
     return_code: int | None = None
+    project: str = ""
     _process: subprocess.Popen[str] | None = field(default=None, repr=False)
 
     def public(self) -> dict[str, Any]:
@@ -111,8 +113,15 @@ class JobManager:
 
     def start(self, action: str, params: dict[str, Any]) -> Job:
         command, label = build_command(action, params)
-        job = Job(id=uuid.uuid4().hex, action=action, action_label=label, command=command)
+        project = str(params.get("name", "")).strip()
+        job = Job(id=uuid.uuid4().hex, action=action, action_label=label, command=command, project=project)
         with self._lock:
+            # Files must not be replaced or removed while something else works on them.
+            for other in self._jobs:
+                if project and other.project == project and other.status in {"queued", "running"} and (
+                    {action, other.action} & {"reload", "remove"}
+                ):
+                    raise ValueError(f"Wait until “{other.action_label}” has finished.")
             self._jobs.append(job)
         threading.Thread(target=self._run, args=(job,), daemon=True).start()
         return job
@@ -164,13 +173,25 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
     base = [sys.executable, "-m", "cover"]
     if action == "new":
         name, url = _required_text(params, "name"), _required_text(params, "url")
-        parsed = urlparse(url)
-        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise ValueError("Enter a valid YouTube URL.")
-        hostname = (parsed.hostname or "").lower()
-        if hostname not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"}:
-            raise ValueError("Only YouTube URLs are supported.")
+        valid_youtube_url(url)
         return base + ["new", "--name", name, "--url", url], f"Create {name}"
+    if action == "reload":
+        name = _required_text(params, "name")
+        song_folder(get_workspace_paths()["active"], name)
+        command = base + ["reload", "--name", name, "--yes"]
+        if params.get("keep_stems") is True:
+            return command + ["--keep-stems"], f"Update analysis · {name}"
+        command += ["--url", valid_youtube_url(_required_text(params, "url"))]
+        if params.get("everything") is True:
+            command.append("--everything")
+        return command, f"Download again · {name}"
+    if action == "remove":
+        name = _required_text(params, "name")
+        song_folder(get_workspace_paths()["active"], name)
+        command = base + ["remove", "--name", name, "--yes"]
+        if params.get("permanent") is True:
+            command.append("--permanent")
+        return command, f"Remove {name}"
     if action == "uvr":
         name = _required_text(params, "name")
         return base + ["uvr", "--name", name], f"Prepare UVR · {name}"
@@ -255,6 +276,7 @@ JOBS = JobManager()
 STATIC_ROOT = Path(__file__).resolve().parents[1] / "static"
 STATIC_FILES = {
     "beats.css", "beats.js", "chords.css", "chords.js", "improvise.css", "improvise.js", "improvise_theory.js",
+    "songs.css", "songs.js",
     "sounds/bass.json", "sounds/drums.json", "sounds/guitar.json", "sounds/piano.json",
 }
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg"}
@@ -583,6 +605,12 @@ class GuiHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._json({"projects": [], "warning": str(exc)})
             return
+        if parsed.path == "/api/songs":
+            try:
+                self._json(describe_songs(get_workspace_paths()))
+            except (OSError, ValueError, KeyError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
         if parsed.path == "/api/media-list":
             try:
                 project = parse_qs(parsed.query).get("project", [""])[0]
@@ -623,7 +651,18 @@ class GuiHandler(BaseHTTPRequestHandler):
             return
         self._json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
 
+    def _from_this_app(self) -> bool:
+        """Other websites open in the browser must not be able to change or remove songs."""
+        host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin")
+        if host.rsplit(":", 1)[0] in {"127.0.0.1", "localhost"} and origin in {None, f"http://{host}"}:
+            return True
+        self._json({"error": "This request did not come from CoverForge."}, HTTPStatus.FORBIDDEN)
+        return False
+
     def do_POST(self) -> None:
+        if not self._from_this_app():
+            return
         if self.path == "/api/lyrics":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -717,6 +756,8 @@ class GuiHandler(BaseHTTPRequestHandler):
             self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
     def do_DELETE(self) -> None:
+        if not self._from_this_app():
+            return
         if self.path == "/api/jobs/finished":
             JOBS.clear_finished()
             self._json({"ok": True})

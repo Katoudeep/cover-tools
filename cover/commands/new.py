@@ -59,6 +59,29 @@ def create_project_readme(
     readme_path.write_text(readme_content, encoding="utf-8")
 
 
+def listen_to_song(folder: Path, force: bool = False) -> bool:
+    """Measures loudness, beat, key, and chords. A failure is reported and can be repeated later."""
+    complete = True
+    # Volume matching needs this. A failure only delays it until the song is opened.
+    try:
+        loudness = analyze_project_source(folder, force=force)["loudness"]
+        console.print(f"Loudness: {loudness['integrated_lufs']} LUFS")
+    except (OSError, ValueError, RuntimeError) as exc:
+        console.print(f"[yellow]Loudness was not measured:[/yellow] {exc}")
+        complete = False
+
+    console.print("Listening for the beat, key, and chords...")
+    try:
+        song = analyze_project(folder)
+        console.print(f"Beat: {song['bpm']} BPM, {song['meter']}, first beat 1 at {song['downbeat_offset']:.2f}s")
+        if song.get("beat_check"):
+            console.print(f"[yellow]{song['beat_check']} Check the beat in Prepare.[/yellow]")
+    except (OSError, ValueError, RuntimeError) as exc:
+        console.print(f"[yellow]The beat was not detected:[/yellow] {exc}")
+        complete = False
+    return complete
+
+
 def new(
     project_name: str = typer.Option(None, "--name", "-n", help="Clean project name"),
     url: str = typer.Option(None, "--url", "-u", help="YouTube URL"),
@@ -75,6 +98,10 @@ def new(
     active_project = workspace["active"] / project_name
     global_source_audio_dir = workspace["source_audio"]
     project_source_audio_dir = active_project / "01_Source_Audio"
+
+    if any(project_source_audio_dir.glob("*_SOURCE.*")):
+        console.print(f"[red]ERROR:[/red] {project_name} already exists. Use Manage songs or: cover reload -n \"{project_name}\"")
+        raise typer.Exit(code=1)
 
     folders = [
         workspace["root"],
@@ -102,21 +129,7 @@ def new(
 
     shutil.copy2(global_source_wav, project_source_wav)
 
-    # Volume matching needs this. A failure only delays it until the song is opened.
-    try:
-        loudness = analyze_project_source(active_project)["loudness"]
-        console.print(f"Loudness: {loudness['integrated_lufs']} LUFS")
-    except (OSError, ValueError, RuntimeError) as exc:
-        console.print(f"[yellow]Loudness was not measured:[/yellow] {exc}")
-
-    console.print("Listening for the beat, key, and chords...")
-    try:
-        song = analyze_project(active_project)
-        console.print(f"Beat: {song['bpm']} BPM, {song['meter']}, first beat 1 at {song['downbeat_offset']:.2f}s")
-        if song.get("beat_check"):
-            console.print(f"[yellow]{song['beat_check']} Check the beat in Prepare.[/yellow]")
-    except (OSError, ValueError, RuntimeError) as exc:
-        console.print(f"[yellow]The beat was not detected:[/yellow] {exc}")
+    listen_to_song(active_project)
 
     create_project_readme(
         project_folder=active_project,
