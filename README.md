@@ -30,6 +30,8 @@ on the music computer. No accuracy score from a real song has been recorded yet.
 | GUI redesign | `cover/services/gui_page.py` | Confirmed by the owner on the music computer |
 | Rehearsal dialog and Logic session card | `cover/services/gui_page.py` | Added on the music computer (`a6073bc`) |
 | Improvise page | `cover/static/`, `cover/services/sounds.py`, `gui.py`, `gui_page.py` | New. Tested in a browser; needs `cover sounds` once per computer |
+| Volume matching | `cover/services/loudness.py`, `audio_pipeline.py`, `gui.py`, `gui_page.py` | New. Its FFmpeg steps have not run yet; see [Check volume matching](#check-volume-matching) |
+| Beat detection and beat editor | `cover/services/beat_grid.py`, `song_analysis.py`, `cover/static/beats.js` | New. Measured on generated songs only; see [Check the beat](#check-the-beat) |
 | Drum MIDI accuracy | `cover/services/drums.py`, `drum_midi.py`, `drum_tempo.py`, `drum_refine.py`, `drum_accuracy.py`, `song_analysis.py`, `cover/commands/drums.py` | Unit tested, and measured on generated songs |
 
 To confirm that this copy is current, look for an **Improvise** tab in the GUI
@@ -137,9 +139,9 @@ python -m cover sounds
 python -m unittest discover -s cover/tests -t .
 ```
 
-There are 66 tests. On the editing computer 65 passed, and
+There are 86 tests. On the editing computer 85 passed, and
 `test_analysis_cache_uses_fingerprint_and_settings` failed only because
-`ffprobe` is missing there. With FFmpeg installed, all 66 should pass; treat any
+`ffprobe` is missing there. With FFmpeg installed, all 86 should pass; treat any
 failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
 
 ## How the code fits together
@@ -266,6 +268,51 @@ Planned next, in this order:
 
 Still to be judged by a player: the sound, the balance, and the feel of each style.
 Song chords were tested on a demo analysis, not on a real song.
+
+## Check the beat
+
+What was wrong before: the first detected beat was treated as beat 1, Review
+restored an old BPM after a new analysis, clicks came from a page timer, and the
+Live click assumed that the audio starts on beat 1.
+
+- `beat_grid.py` repairs missed and extra beats, fits an even grid when the tempo
+  is steady, and finds beat 1 from all downbeats and chord changes together.
+- Beat This now listens to the full mix, and to the drum stem only when the mix is
+  unclear. Without Beat This, a built-in tracker follows the whole song.
+- Corrections are in `04_DAW_Project/beat.correction.json`. `load_analysis` applies
+  them, so Review, Improvise, drum MIDI, and the Live click all use them. A new
+  analysis does not remove them.
+
+| Generated test | Before | Now |
+| --- | --- | --- |
+| Built-in tracker, beat 1 right (8 songs) | 2 | 7 |
+| Simulated Beat This mistakes, all beats and bars repaired (16 songs) | not repaired | 16 |
+
+No real song has been measured. On the music computer:
+
+1. `cover doctor` must show **Beat This**. Without it, results are weaker.
+2. Click **Analyze again** on a few songs, mainly ones that start inside a bar.
+   Open **Prepare > Check the beat**, play, and listen for the high click on beat 1.
+3. Note songs that needed a correction, and which kind (half or double tempo, wrong
+   beat 1, drift). Use them to improve the detection.
+4. Create a Live package for a song with a pickup and check the click against the
+   backing in Logic. Live packages made earlier may have a misplaced click.
+
+## Check volume matching
+
+The editing computer has no FFmpeg, so measuring and exporting were only tested
+with stand-ins. On the music computer:
+
+1. Open a loud and a quiet song in Review. **Match volume** should show a
+   different dB value for each after a few seconds, and they should sound equally
+   loud. Turn it off to compare.
+2. Create a Live package with **Match volume with my other songs** ticked, then
+   measure `01_PA_backing.wav`. It should read about -18 LUFS with a true peak of
+   -1 dBTP or lower, unless the log says that peaks held it back:
+
+   ```bash
+   ffmpeg -hide_banner -nostats -i /path/to/01_PA_backing.wav -af loudnorm=print_format=summary -f null -
+   ```
 
 ## Check first on a real song
 
@@ -416,10 +463,16 @@ first audible event.
 
 The default Recording profile writes synchronized 48 kHz, 24-bit PCM WAV stems,
 a reference mix, and an optional instrumental mix below
-`06_Exports/Recording/logic-48k-24bit`. It does not normalize, compress, or
-limit the stems. Shorter files are padded to the shared end, and every output is
+`06_Exports/Recording/logic-48k-24bit`. It does not compress or limit the stems,
+and changes their level only with `--match-volume`. Shorter files are padded to the shared end, and every output is
 checked against the expected sample count. `manifest.json` records source
 fingerprints, settings, gain recommendations, output hashes, and QA results.
+
+Songs from YouTube differ in loudness. `--match-volume` brings each song to -18
+LUFS with one fixed gain, and never above a -1 dBTP true peak. In a Recording
+package every stem gets the same gain, so their balance stays the same. In a Live
+package the finished backing is measured. Nothing is compressed or limited, and
+the originals are untouched. A matched package replaces the unmatched one.
 
 Alternative output rates are available with `--sample-rate 44100` or
 `--sample-rate 96000`. Matching packages are reused unless their inputs or

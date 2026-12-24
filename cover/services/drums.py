@@ -147,6 +147,8 @@ def choose_tempo(
     if bpm is not None:
         return bpm, "user", True
     analysis = load_analysis(project_folder) if project_folder is not None else None
+    if analysis and analysis.get("beat_corrected") and analysis.get("beat_steady"):
+        return float(analysis["bpm"]), "corrected_beat", True
     # The built-in fallback tracker is weaker than timing the transcribed hits.
     if analysis and analysis.get("beat_model") != "onset-fallback":
         beats = analysis.get("beat_times")

@@ -51,10 +51,12 @@ Stem roles are inferred from filename substrings (`drum`, `vocal`, `guitar`/`gtr
 Project names and media paths from requests must go through `_project_folder` / `resolve_project_media`, which block path traversal.
 
 **Export pipeline** (`audio_pipeline.py`, measurements in `audio_probe.py`). Invariants:
-- Source audio and stems are never modified, trimmed, normalized, or limited. Silence is only reported. Shorter stems are padded to a common end so everything shares one timeline.
+- Source audio and stems are never modified, trimmed, normalized, or limited. Volume matching (`loudness.py`) is one fixed gain per song: applied by the page during playback, and in exports only with `--match-volume`. All stems of a song must share the same gain. Silence is only reported. Shorter stems are padded to a common end so everything shares one timeline.
 - In the Live profile, the click never goes into the PA backing file, and count-in silence is added to every asset.
 - Results are reused when input SHA-256, settings, and version match. Bump `PIPELINE_VERSION` or `ANALYZER_VERSION` when changing output, or stale results will be served.
 - `ReadyForLogic/<song>` is a symlink to the latest Recording package; a real file or folder at that path is never replaced.
+
+**Beat.** `beat_grid.py` turns raw detections into the grid and applies `beat.correction.json`. Read beats only through `load_analysis`, which includes the user's correction; `song.analysis.json` holds the uncorrected detection. `downbeat_offset` is the first beat 1, which is often not the first beat. `cover/static/beats.js` holds the editor and `BeatClick`, which queues clicks on the audio clock; do not time clicks with `setTimeout`.
 
 **ML workers stay out of this environment.** ADTOF (drums) and Beat This (beats) are installed separately with `uv tool install` on Python 3.12 and called as subprocesses, so do not add PyTorch as a dependency. ADTOF is required for `cover drums`; musical analysis falls back to a built-in onset tracker without Beat This. See `cover/DRUM_TRANSCRIPTION.md` and `cover/GUI.md` for setup and feature details.
 

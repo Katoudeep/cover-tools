@@ -11,7 +11,15 @@ from pathlib import Path
 from typing import Any
 
 from cover.commands.uvr import find_source_audio
-from cover.services.audio_probe import ANALYZER_VERSION, analyze_audio_file, probe_audio, sha256_file
+from cover.services.audio_probe import (
+    ANALYZER_VERSION,
+    analyze_audio_file,
+    measure_loudness,
+    probe_audio,
+    sha256_file,
+)
+from cover.services.song_analysis import load_analysis
+from cover.services.loudness import TARGET_LUFS, volume_match
 
 
 PIPELINE_SCHEMA = 1
@@ -155,27 +163,55 @@ def _run_ffmpeg(command: list[str]) -> None:
         raise RuntimeError(completed.stderr.strip() or "FFmpeg export failed.")
 
 
-def _render_stem(source: Path, destination: Path, duration: float, sample_rate: int) -> None:
+def _volume(gain_db: float) -> str:
+    return f"volume={gain_db:.2f}dB," if gain_db else ""
+
+
+def _apply_gain(path: Path, gain_db: float) -> None:
+    if not gain_db:
+        return
+    temporary = path.with_suffix(".gain.partial.wav")
+    _run_ffmpeg([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(path),
+        "-af", f"volume={gain_db:.2f}dB", "-c:a", "pcm_s24le", str(temporary),
+    ])
+    temporary.replace(path)
+
+
+def _render_stem(
+    source: Path, destination: Path, duration: float, sample_rate: int, gain_db: float = 0.0
+) -> None:
     temporary = destination.with_suffix(".partial.wav")
     _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
-            "-map", "0:a:0", "-af", f"apad,atrim=duration={duration:.9f}",
+            "-map", "0:a:0", "-af", f"{_volume(gain_db)}apad,atrim=duration={duration:.9f}",
             "-ar", str(sample_rate), "-c:a", "pcm_s24le", str(temporary),
         ]
     )
     temporary.replace(destination)
 
 
-def _render_mix(sources: list[Path], destination: Path, duration: float, sample_rate: int) -> None:
+def _render_mix(
+    sources: list[Path],
+    destination: Path,
+    duration: float,
+    sample_rate: int,
+    gain_db: float | None = None,
+) -> None:
+    """Mix the stems. With a gain, the mix keeps the level the exported stems have together."""
     if not sources:
         return
+    normalize = 1 if gain_db is None else 0
     temporary = destination.with_suffix(".partial.wav")
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     for source in sources:
         command.extend(["-i", str(source)])
     inputs = "".join(f"[{index}:a]" for index in range(len(sources)))
-    filters = f"{inputs}amix=inputs={len(sources)}:duration=longest:normalize=1,apad,atrim=duration={duration:.9f}[mix]"
+    filters = (
+        f"{inputs}amix=inputs={len(sources)}:duration=longest:normalize={normalize},"
+        f"{_volume(gain_db or 0.0)}apad,atrim=duration={duration:.9f}[mix]"
+    )
     command.extend(
         ["-filter_complex", filters, "-map", "[mix]", "-ar", str(sample_rate), "-ac", "2", "-c:a", "pcm_s24le", str(temporary)]
     )
@@ -207,6 +243,19 @@ def _render_delayed_mix(
     temporary.replace(destination)
 
 
+def live_song_start(first_downbeat: float, bar_seconds: float, count_in_bars: int) -> float:
+    """When the audio starts, so that its beat 1 falls on beat 1 of the click.
+
+    Music before the first downbeat plays during the end of the count-in, the way
+    a band counts in a pickup.
+    """
+    into_bar = first_downbeat % bar_seconds
+    if min(into_bar, bar_seconds - into_bar) < 0.001:
+        into_bar = 0.0
+    start = count_in_bars * bar_seconds - into_bar
+    return start if start >= 0 else start + bar_seconds
+
+
 def _write_click_track(
     destination: Path,
     *,
@@ -215,10 +264,11 @@ def _write_click_track(
     bpm: float,
     beats_per_bar: int,
     count_in_bars: int,
+    song_start: float | None = None,
 ) -> tuple[float, int]:
     """Create a 24-bit PCM click whose first song downbeat follows the count-in."""
     beat_seconds = 60.0 / bpm
-    pre_roll = count_in_bars * beats_per_bar * beat_seconds
+    pre_roll = count_in_bars * beats_per_bar * beat_seconds if song_start is None else song_start
     total_duration = track_duration + pre_roll
     total_samples = round(total_duration * sample_rate)
     pulse_samples = max(1, round(0.045 * sample_rate))
@@ -271,6 +321,7 @@ def export_live_profile(
     include_vocals: bool = False,
     include_guitars: bool = False,
     click_level_db: float = -9.0,
+    match_volume: bool = False,
     force: bool = False,
 ) -> dict[str, Any]:
     """Create synchronized PA, click, and monitoring assets for Logic Pro."""
@@ -295,12 +346,26 @@ def export_live_profile(
     rate_label = "44k1" if sample_rate == 44_100 else f"{sample_rate // 1000}k"
     output = project / "06_Exports" / "Live" / f"logic-live-{rate_label}"
     manifest_path = output / "manifest.json"
+    analysis = load_analysis(project) or {}
+    first_downbeat = float(analysis.get("downbeat_offset") or 0.0)
+    warnings = list(validation["warnings"])
+    if not analysis:
+        warnings.append("The song was not analyzed, so the click assumes that the audio starts on beat 1.")
+    else:
+        if abs(float(analysis.get("bpm") or bpm) / bpm - 1) > 0.002:
+            warnings.append(f"The song was analyzed at {analysis.get('bpm')} BPM, but the click uses {bpm:g} BPM.")
+        if analysis.get("beat_steady") is False:
+            warnings.append("The tempo of this song moves, so a constant click will drift away from it.")
+        if analysis.get("beat_check"):
+            warnings.append(f"{analysis['beat_check']} Check the beat in Prepare before using this click.")
     settings = {
-        "profile": "live_performance", "sample_rate": sample_rate, "bit_depth": 24,
+        "profile": "live_performance", "first_downbeat_seconds": first_downbeat, "sample_rate": sample_rate, "bit_depth": 24,
         "bpm": bpm, "meter": meter, "count_in_bars": count_in_bars,
         "include_vocals": include_vocals, "include_guitars": include_guitars,
         "click_level_db": click_level_db,
     }
+    if match_volume:
+        settings["match_volume_lufs"] = TARGET_LUFS
     fingerprints = {item["name"]: item["fingerprint"]["value"] for item in validation["stems"]}
     cache_key = _settings_hash({"version": PIPELINE_VERSION, "settings": settings, "inputs": fingerprints})
     if not force and manifest_path.is_file():
@@ -312,12 +377,17 @@ def export_live_profile(
             pass
     output.mkdir(parents=True, exist_ok=True)
     duration = float(validation["duration_seconds"])
-    pre_roll = count_in_bars * beats_per_bar * 60.0 / bpm
+    pre_roll = live_song_start(first_downbeat, beats_per_bar * 60.0 / bpm, count_in_bars)
     backing = output / "01_PA_backing.wav"
     click = output / "02_click.wav"
     monitor = output / "03_monitor_reference.wav"
     _render_delayed_mix(selected, backing, duration, sample_rate, pre_roll)
-    _write_click_track(click, track_duration=duration, sample_rate=sample_rate, bpm=bpm, beats_per_bar=beats_per_bar, count_in_bars=count_in_bars)
+    matched = None
+    if match_volume:
+        # Measure the backing itself: it sounds different without vocals or guitars.
+        matched = volume_match(measure_loudness(backing))
+        _apply_gain(backing, matched["gain_db"] or 0.0)
+    _write_click_track(click, track_duration=duration, sample_rate=sample_rate, bpm=bpm, beats_per_bar=beats_per_bar, count_in_bars=count_in_bars, song_start=pre_roll)
     temporary_monitor = monitor.with_suffix(".partial.wav")
     _run_ffmpeg([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(backing), "-i", str(click),
@@ -342,8 +412,9 @@ def export_live_profile(
         "settings": settings, "package_path": str(output),
         "timeline": {"origin_seconds": 0.0, "song_start_seconds": pre_roll, "duration_seconds": total_duration},
         "selected_stems": [stem.name for stem in selected], "outputs": reports,
+        "volume_match": matched,
         "qa": {"all_aligned": all(item["alignment_ok"] for item in reports), "expected_sample_count": expected_samples,
-               "click_is_separate_from_pa": True, "originals_modified": False, "warnings": validation["warnings"]},
+               "click_is_separate_from_pa": True, "originals_modified": False, "warnings": warnings},
         "limitations": [
             "This first live profile uses a constant validated BPM and meter; tempo maps and cues are not generated yet.",
             "In four-stem UVR output, guitars may remain inside the Other stem and cannot be excluded independently.",
@@ -378,6 +449,7 @@ def export_recording_profile(
     *,
     sample_rate: int = 48_000,
     include_instrumental: bool = True,
+    match_volume: bool = False,
     force: bool = False,
 ) -> dict[str, Any]:
     validation = validate_project_stems(project)
@@ -393,6 +465,16 @@ def export_recording_profile(
         "limiting": "none",
         "silence_policy": "preserve_shared_timeline",
     }
+    matched = None
+    if match_volume:
+        source = analyze_project_source(project)
+        matched = volume_match(
+            source["loudness"], [item["loudness"].get("true_peak_dbtp") for item in validation["stems"]]
+        )
+        if matched["gain_db"] is None:
+            raise ValueError("The loudness of the source could not be measured, so its volume cannot be matched.")
+        settings["normalization"] = {"one_gain_for_all_stems_db": matched["gain_db"], "target_lufs": TARGET_LUFS}
+    gain = matched["gain_db"] if matched else None
     input_fingerprints = {item["name"]: item["fingerprint"]["value"] for item in validation["stems"]}
     cache_key = _settings_hash({"version": PIPELINE_VERSION, "settings": settings, "inputs": input_fingerprints})
     if not force and manifest_path.is_file():
@@ -411,15 +493,15 @@ def export_recording_profile(
     rendered: list[Path] = []
     for index, source in enumerate(stems, 1):
         destination = output / f"{index:02d}_{source.stem}.wav"
-        _render_stem(source, destination, duration, sample_rate)
+        _render_stem(source, destination, duration, sample_rate, gain or 0.0)
         rendered.append(destination)
     reference = output / "reference_mix.wav"
-    _render_mix(stems, reference, duration, sample_rate)
+    _render_mix(stems, reference, duration, sample_rate, gain)
     rendered.append(reference)
     if include_instrumental:
         instrumental_sources = [source for source in stems if "vocal" not in source.stem.lower()]
         instrumental = output / "instrumental_mix.wav"
-        _render_mix(instrumental_sources, instrumental, duration, sample_rate)
+        _render_mix(instrumental_sources, instrumental, duration, sample_rate, gain)
         if instrumental.is_file():
             rendered.append(instrumental)
     output_reports = []
@@ -441,7 +523,7 @@ def export_recording_profile(
     gains = []
     for item in validation["stems"]:
         peak = item["loudness"].get("true_peak_dbtp")
-        gains.append({"stem": item["name"], "suggested_gain_db_for_6db_headroom": None if peak is None else round(-6.0 - float(peak), 2)})
+        gains.append({"stem": item["name"], "suggested_gain_db_for_6db_headroom": None if peak is None else round(-6.0 - float(peak) - (gain or 0.0), 2)})
     manifest = {
         "schema_version": PIPELINE_SCHEMA,
         "pipeline_version": PIPELINE_VERSION,
@@ -453,6 +535,7 @@ def export_recording_profile(
         "timeline": {"origin_seconds": 0.0, "duration_seconds": duration, "pre_roll_seconds": 0.0},
         "inputs": input_fingerprints,
         "gain_recommendations": gains,
+        "volume_match": matched,
         "outputs": output_reports,
         "qa": {
             "all_aligned": all(item["alignment_ok"] for item in output_reports),

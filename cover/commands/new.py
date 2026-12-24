@@ -5,8 +5,10 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
+from cover.services.audio_pipeline import analyze_project_source
 from cover.services.config import get_workspace_paths, get_tools
 from cover.services.downloader import download_youtube_wav
+from cover.services.song_analysis import analyze_project
 from cover.services.filesystem import ensure_dirs, project_dirs
 from cover.services.utils import open_finder
 
@@ -99,6 +101,22 @@ def new(
     project_source_wav = project_source_audio_dir / f"{project_name}_SOURCE.wav"
 
     shutil.copy2(global_source_wav, project_source_wav)
+
+    # Volume matching needs this. A failure only delays it until the song is opened.
+    try:
+        loudness = analyze_project_source(active_project)["loudness"]
+        console.print(f"Loudness: {loudness['integrated_lufs']} LUFS")
+    except (OSError, ValueError, RuntimeError) as exc:
+        console.print(f"[yellow]Loudness was not measured:[/yellow] {exc}")
+
+    console.print("Listening for the beat, key, and chords...")
+    try:
+        song = analyze_project(active_project)
+        console.print(f"Beat: {song['bpm']} BPM, {song['meter']}, first beat 1 at {song['downbeat_offset']:.2f}s")
+        if song.get("beat_check"):
+            console.print(f"[yellow]{song['beat_check']} Check the beat in Prepare.[/yellow]")
+    except (OSError, ValueError, RuntimeError) as exc:
+        console.print(f"[yellow]The beat was not detected:[/yellow] {exc}")
 
     create_project_readme(
         project_folder=active_project,

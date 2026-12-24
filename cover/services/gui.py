@@ -16,10 +16,18 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
+from cover.services.audio_pipeline import analyze_project_source
+from cover.services.beat_grid import apply_correction, correction_path, load_correction, save_correction
 from cover.services.config import get_workspace_paths
 from cover.services.gui_page import INDEX_HTML as PROJECT_GUI_HTML
+from cover.services.loudness import volume_match
 from cover.services.lyrics import load_lyrics, save_lyrics
-from cover.services.song_analysis import analyze_project, load_analysis
+from cover.services.song_analysis import (
+    analyze_project,
+    load_analysis,
+    load_detected_analysis,
+    mix_audio,
+)
 
 
 INDEX_HTML = r"""<!doctype html>
@@ -184,6 +192,7 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
             raise ValueError("Unsupported recording sample rate.")
         command = base + ["prepare", "--name", name, "--profile", "recording", "--sample-rate", rate]
         command.append("--instrumental" if params.get("instrumental") is True else "--no-instrumental")
+        command.append("--match-volume" if params.get("match_volume") is True else "--no-match-volume")
         if params.get("force") is True:
             command.append("--force")
         return command, f"Recording package · {name}"
@@ -206,6 +215,7 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
                           "--bpm", bpm, "--meter", meter, "--count-in", count_in]
         command.append("--vocals" if params.get("vocals") is True else "--no-vocals")
         command.append("--guitars" if params.get("guitars") is True else "--no-guitars")
+        command.append("--match-volume" if params.get("match_volume") is True else "--no-match-volume")
         return command, f"Live package · {name}"
     if action == "drums":
         name = str(params.get("name", "")).strip()
@@ -243,11 +253,12 @@ JOBS = JobManager()
 
 STATIC_ROOT = Path(__file__).resolve().parents[1] / "static"
 STATIC_FILES = {
-    "improvise.css", "improvise.js", "improvise_theory.js",
+    "beats.css", "beats.js", "improvise.css", "improvise.js", "improvise_theory.js",
     "sounds/bass.json", "sounds/drums.json", "sounds/guitar.json", "sounds/piano.json",
 }
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg"}
 SESSION_FILE = "coverforge.session.json"
+VOLUME_LOCK = threading.Lock()
 
 
 def _project_folder(project: str) -> Path:
@@ -290,6 +301,9 @@ def project_media(project: str) -> dict[str, Any]:
     metadata = folder / "04_DAW_Project" / "song.analysis.json"
     if metadata.is_file():
         tracked.append(metadata)
+    if correction_path(folder).is_file():
+        tracked.append(correction_path(folder))
+    mix = mix_audio(folder)
     recording_manifests = sorted(
         (folder / "06_Exports" / "Recording").glob("*/manifest.json"),
         key=lambda path: path.stat().st_mtime_ns,
@@ -318,6 +332,8 @@ def project_media(project: str) -> dict[str, Any]:
     )
     return {
         "source": entries(sources),
+        "mix": entries([mix])[0] if mix else None,
+        "beat_correction": load_correction(folder),
         "stems": entries(stems),
         "midi": entries(midi),
         "analysis": load_analysis(folder),
@@ -339,6 +355,29 @@ def latest_recording_package(project: str) -> Path:
     if folder not in package.parents or not package.is_dir():
         raise ValueError("Recording package is unavailable.")
     return package
+
+
+def project_beat(project: str, correction: Any, save: bool) -> dict[str, Any]:
+    """The song's beat with a correction applied, for a preview or to keep."""
+    folder = _project_folder(project)
+    detected = load_detected_analysis(folder)
+    if detected is None:
+        raise ValueError("Analyze the song first.")
+    corrected = apply_correction(detected, correction)
+    if save:
+        save_correction(folder, correction)
+    return corrected
+
+
+def project_volume(project: str) -> dict[str, Any]:
+    """The playback gain that matches this song with the others. Never above 0 dB."""
+    folder = _project_folder(project)
+    # One at a time: two pages opening the same song would write the same file.
+    with VOLUME_LOCK:
+        result = volume_match(analyze_project_source(folder)["loudness"])
+    if result["gain_db"] is not None and result["gain_db"] > 0:
+        result.update(gain_db=0.0, reaches_target=False)
+    return result
 
 
 def load_project_session(project: str) -> dict[str, Any]:
@@ -538,6 +577,12 @@ class GuiHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
+        if parsed.path == "/api/volume":
+            try:
+                self._json(project_volume(parse_qs(parsed.query).get("project", [""])[0]))
+            except (OSError, RuntimeError, ValueError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
         if parsed.path == "/api/session":
             try:
                 project = parse_qs(parsed.query).get("project", [""])[0]
@@ -610,6 +655,18 @@ class GuiHandler(BaseHTTPRequestHandler):
                 payload = json.loads(self.rfile.read(length))
                 self._json(save_project_session(str(payload.get("project", "")), payload.get("settings")))
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if self.path == "/api/beat":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4_000:
+                    raise ValueError("Invalid request size.")
+                payload = json.loads(self.rfile.read(length))
+                self._json(project_beat(
+                    str(payload.get("project", "")), payload.get("correction"), payload.get("save") is True
+                ))
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
         if self.path == "/api/analyze":

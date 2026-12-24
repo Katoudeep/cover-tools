@@ -91,12 +91,35 @@ sounds. After that it needs no internet.
 
 Settings are remembered in the browser. Leaving the page stops the band.
 
+## Check the beat
+
+New downloads are analyzed automatically. **Prepare > Check the beat** shows the
+result and says when it needs your attention. Check it before separating stems;
+stems are not needed. **Fix beat** in Review opens the same editor.
+
+Press **Play**: the high click should fall on beat 1. Then, if needed:
+
+- **This is beat 1** (key `1`): renumbers the beat nearest to the playhead.
+- **Move beat 1 here:** moves the whole grid to the playhead. **− 10 ms** and
+  **+ 10 ms** fine-tune it.
+- **÷ 2 / × 2:** for a tempo detected twice as fast or slow.
+- **Tap along** (key `T`): play and tap every beat, starting on beat 1.
+- **Match a beat here:** if the click drifts later in the song, stop exactly on a
+  beat there and press this. The tempo is adjusted between that point and beat 1.
+- **One steady tempo** suits most productions. **Follow the recording** uses the
+  detected beats, for performances that speed up or slow down.
+
+Space plays, and the arrow keys jump between beats. **Save beat** updates the
+metronome, bar counter, Improvise, drum MIDI tempo, and Live click. Drum MIDI and
+Live packages that already exist must be created again. **Use detected beat**
+undoes the correction.
+
 ## Song analysis and Study mode
 
 Select a project and use **Analyze song** on Overview. CoverForge prefers the
-isolated drum stem and runs the local Beat This `small0` transformer to produce
-individual beat and downbeat timestamps. It falls back to the source mix and a
-basic onset tracker when the model is unavailable. Musical key is estimated
+full mix, falls back to the drum stem when the mix is unclear, and runs the local Beat This `small0` transformer to produce
+individual beat and downbeat timestamps. It falls back to a
+simpler built-in tracker when the model is unavailable. Musical key is estimated
 from the full mix. Results are written to
 `04_DAW_Project/song.analysis.json`.
 
@@ -116,6 +139,10 @@ Review includes a Study section:
   click, and the count follows both the current BPM and Study speed.
 - Mix the dedicated click-level fader against the stems. The master fader also
   controls the metronome, MIDI preview, and audio stems together.
+- Keep **Match volume** on to hear every song equally loud. It turns louder songs
+  down to -18 LUFS during playback and shows by how much. No file is changed and
+  the balance between stems stays the same. A song that is already quieter plays
+  as it is. The metronome is not affected, so set **Click level** again if needed.
 - Edit the fixed tempo or use **Tap tempo** when needed.
 - Set loop A and B at the current playhead to repeat a difficult section.
 
@@ -179,8 +206,8 @@ Prepare includes two non-destructive pipeline actions:
 
 Export includes a **Cover Recording package** profile. The recommended setting
 creates 48 kHz, 24-bit PCM WAV stems for Logic Pro, plus a reference mix and an
-optional instrumental mix. It preserves source dynamics, applies no automatic
-normalization or limiting, pads every track to a common end, and writes a
+optional instrumental mix. It preserves source dynamics, applies no
+limiting, pads every track to a common end, and writes a
 versioned manifest with fingerprints and alignment QA. Original files are never
 overwritten. Finished packages are stored in `06_Exports/Recording` and can be
 regenerated without downloading or separating the song again.
@@ -196,6 +223,10 @@ The **Live Performance package** creates three sample-aligned 24-bit WAV files:
 - `02_click.wav`, with accented downbeats and the selected count-in.
 - `03_monitor_reference.wav`, combining the backing and a quieter click for
   rehearsal or monitor-reference use.
+
+**Match volume with my other songs**, in both packages, gives each song one fixed
+gain so a set plays at an even level. It is off by default and never compresses or
+limits.
 
 Confirm the detected BPM and meter before exporting. The current live profile
 uses a constant tempo; validated tempo maps, section cues, and variable-tempo
