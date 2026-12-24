@@ -58,6 +58,8 @@ Project names and media paths from requests must go through `_project_folder` / 
 
 **Beat.** `beat_grid.py` turns raw detections into the grid and applies `beat.correction.json`. Read beats only through `load_analysis`, which includes the user's correction; `song.analysis.json` holds the uncorrected detection. `downbeat_offset` is the first beat 1, which is often not the first beat. `cover/static/beats.js` holds the editor and `BeatClick`, which queues clicks on the audio clock; do not time clicks with `setTimeout`.
 
+**Harmony.** `harmony.py` finds tuning, key, and chords. `chord_correction.py` applies `chords.correction.json` in `load_analysis`, after the beat correction; edits are time ranges laid over the detected chords. Chord names can end in any suffix of `chord_correction.SUFFIXES`; keep that list, `chordName` in `chords.js`, and `CHORD_TONES` in `gui_page.py` the same.
+
 **ML workers stay out of this environment.** ADTOF (drums) and Beat This (beats) are installed separately with `uv tool install` on Python 3.12 and called as subprocesses, so do not add PyTorch as a dependency. ADTOF is required for `cover drums`; musical analysis falls back to a built-in onset tracker without Beat This. See `cover/DRUM_TRANSCRIPTION.md` and `cover/GUI.md` for setup and feature details.
 
 **Configuration** comes from the tracked `config.toml` (workspace, archive drive, and tool paths). `.env` is not read by the code. `audio_pipeline.py`, `audio_probe.py`, `song_analysis.py`, and the GUI pitch preview call `ffmpeg`/`ffprobe` by name and ignore `[tools].ffmpeg`.

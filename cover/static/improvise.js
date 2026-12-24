@@ -309,7 +309,7 @@ async function loadSong(project,keepPart=false){
     if(!response.ok)throw new Error(found.error);
     songBars=T.songBars(found.analysis);
     if(!songBars.length){songNote='This song has no chords yet. Choose it at the top, open Overview, and analyze it.';drawSong();return}
-    songParts=T.songLoops(songBars);songNote=found.analysis.meter&&found.analysis.meter!=='4/4'?`This song is in ${found.analysis.meter}; the band plays it in 4/4.`:'Estimated chords. Correct them with “Edit chords”.';
+    songParts=T.songLoops(songBars);songNote=found.analysis.meter&&found.analysis.meter!=='4/4'?`This song is in ${found.analysis.meter}; the band plays it in 4/4.`:found.analysis.detected_chords?'Includes your chord corrections.':'Estimated chords. Correct them for the whole song with “Fix chords” in Review.';
     if(keepPart){drawSong();return}
     const songKey=T.songKey(found.analysis.key);state.mode=songKey.mode;state.tonic=songKey.tonic;if(run)run.home=state.tonic;
     el('mode').value=state.mode;fillKeys();if(found.analysis.bpm)setTempo(found.analysis.bpm);

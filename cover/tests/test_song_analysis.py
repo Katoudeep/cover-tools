@@ -10,8 +10,6 @@ from cover.services.song_analysis import (
     bpm_from_beats,
     estimate_beat_times,
     estimate_bpm,
-    estimate_chords,
-    estimate_key,
     load_analysis,
     meter_from_positions,
 )
@@ -35,41 +33,6 @@ class SongAnalysisTests(unittest.TestCase):
         beats = estimate_beat_times(samples, bpm, sample_rate)
         self.assertGreater(len(beats), 30)
         self.assertAlmostEqual(beats[2] - beats[1], 0.5, delta=0.08)
-
-    def test_estimates_c_major_triad(self) -> None:
-        sample_rate = 11_025
-        samples = []
-        for index in range(sample_rate * 4):
-            time = index / sample_rate
-            samples.append(
-                0.25
-                * sum(
-                    math.sin(2 * math.pi * frequency * time)
-                    for frequency in (261.63, 329.63, 392.0)
-                )
-            )
-
-        key, _ = estimate_key(samples, sample_rate)
-
-        self.assertEqual(key, "C major")
-
-    def test_estimates_beat_synchronized_c_major_chords(self) -> None:
-        sample_rate = 11_025
-        samples = []
-        for index in range(sample_rate * 3):
-            time = index / sample_rate
-            samples.append(
-                0.25
-                * sum(
-                    math.sin(2 * math.pi * frequency * time)
-                    for frequency in (261.63, 329.63, 392.0)
-                )
-            )
-
-        chords = estimate_chords(samples, [0, 0.5, 1, 1.5, 2, 2.5], sample_rate)
-
-        self.assertTrue(chords)
-        self.assertEqual(chords[0]["chord"], "C")
 
     def test_bpm_is_derived_from_model_beat_intervals(self) -> None:
         self.assertEqual(bpm_from_beats([0.25, 0.75, 1.25, 1.75]), 120.0)
@@ -97,13 +60,13 @@ class SongAnalysisTests(unittest.TestCase):
                     "cover.services.song_analysis.track_beats_with_model",
                     return_value=([0.2, 0.7], [0.2], [1, 2]),
                 ),
-                patch("cover.services.song_analysis.estimate_key", return_value=("C major", 0.7)),
             ):
                 returned = analyze_project(project)
 
             metadata = project / "04_DAW_Project" / "song.analysis.json"
             self.assertEqual(returned["bpm"], 120.0)
             self.assertEqual(returned["beat_times"], [0.2, 0.7])
+            self.assertEqual((returned["key"], returned["chords"]), ("Unknown", []))
             self.assertEqual(json.loads(metadata.read_text()), returned)
             self.assertEqual(load_analysis(project), returned)
 

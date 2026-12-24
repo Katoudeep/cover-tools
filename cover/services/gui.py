@@ -17,6 +17,7 @@ from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
 from cover.services.audio_pipeline import analyze_project_source
+from cover.services import chord_correction
 from cover.services.beat_grid import apply_correction, correction_path, load_correction, save_correction
 from cover.services.config import get_workspace_paths
 from cover.services.gui_page import INDEX_HTML as PROJECT_GUI_HTML
@@ -253,7 +254,7 @@ JOBS = JobManager()
 
 STATIC_ROOT = Path(__file__).resolve().parents[1] / "static"
 STATIC_FILES = {
-    "beats.css", "beats.js", "improvise.css", "improvise.js", "improvise_theory.js",
+    "beats.css", "beats.js", "chords.css", "chords.js", "improvise.css", "improvise.js", "improvise_theory.js",
     "sounds/bass.json", "sounds/drums.json", "sounds/guitar.json", "sounds/piano.json",
 }
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg"}
@@ -303,6 +304,8 @@ def project_media(project: str) -> dict[str, Any]:
         tracked.append(metadata)
     if correction_path(folder).is_file():
         tracked.append(correction_path(folder))
+    if chord_correction.correction_path(folder).is_file():
+        tracked.append(chord_correction.correction_path(folder))
     mix = mix_audio(folder)
     recording_manifests = sorted(
         (folder / "06_Exports" / "Recording").glob("*/manifest.json"),
@@ -334,6 +337,7 @@ def project_media(project: str) -> dict[str, Any]:
         "source": entries(sources),
         "mix": entries([mix])[0] if mix else None,
         "beat_correction": load_correction(folder),
+        "chord_correction": chord_correction.load_correction(folder),
         "stems": entries(stems),
         "midi": entries(midi),
         "analysis": load_analysis(folder),
@@ -367,6 +371,15 @@ def project_beat(project: str, correction: Any, save: bool) -> dict[str, Any]:
     if save:
         save_correction(folder, correction)
     return corrected
+
+
+def project_chords(project: str, correction: Any) -> dict[str, Any]:
+    """Keeps the user's chords and key, and returns the analysis that includes them."""
+    folder = _project_folder(project)
+    if load_detected_analysis(folder) is None:
+        raise ValueError("Analyze the song first.")
+    chord_correction.save_correction(folder, correction)
+    return load_analysis(folder) or {}
 
 
 def project_volume(project: str) -> dict[str, Any]:
@@ -667,6 +680,16 @@ class GuiHandler(BaseHTTPRequestHandler):
                     str(payload.get("project", "")), payload.get("correction"), payload.get("save") is True
                 ))
             except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if self.path == "/api/chords":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 500_000:
+                    raise ValueError("Invalid request size.")
+                payload = json.loads(self.rfile.read(length))
+                self._json(project_chords(str(payload.get("project", "")), payload.get("correction")))
+            except (OSError, ValueError, TypeError, AttributeError, json.JSONDecodeError) as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
         if self.path == "/api/analyze":

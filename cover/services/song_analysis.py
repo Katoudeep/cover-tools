@@ -19,13 +19,12 @@ from cover.services.beat_grid import (
     grid_fields,
     load_correction,
 )
+from cover.services.chord_correction import apply_correction as apply_chord_correction
+from cover.services.chord_correction import load_correction as load_chord_correction
 from cover.services.drum_tempo import fit_tempo
+from cover.services.harmony import SAMPLE_RATE, analyze_harmony, analyze_spectrum
 
 
-SAMPLE_RATE = 11_025
-MAJOR_PROFILE = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
-MINOR_PROFILE = (6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
-NOTE_NAMES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg"}
 BEAT_MODEL_NAME = "beat-this-small0"
 
@@ -248,168 +247,20 @@ def meter_from_positions(positions: list[int]) -> str:
     return "6/8" if numerator == 6 else f"{numerator}/4"
 
 
-def estimate_chords(
-    samples: list[float], beat_times: list[float], sample_rate: int = SAMPLE_RATE
-) -> list[dict[str, object]]:
-    if len(samples) < 4096 or len(beat_times) < 2:
-        return []
-    size, hop = 4096, 2048
-    window = [0.5 - 0.5 * math.cos(2 * math.pi * index / (size - 1)) for index in range(size)]
-    frames: list[tuple[float, list[float]]] = []
-    low_bin = max(1, round(65 * size / sample_rate))
-    high_bin = min(size // 2, round(1760 * size / sample_rate))
-    for start in range(0, len(samples) - size + 1, hop):
-        spectrum = _fft([complex(samples[start + index] * window[index], 0) for index in range(size)])
-        chroma = [0.0] * 12
-        for bin_index in range(low_bin, high_bin):
-            frequency = bin_index * sample_rate / size
-            midi_note = round(69 + 12 * math.log2(frequency / 440.0))
-            chroma[midi_note % 12] += abs(spectrum[bin_index])
-        total = sum(chroma)
-        if total:
-            chroma = [value / total for value in chroma]
-        frames.append(((start + size / 2) / sample_rate, chroma))
-    if not frames:
-        return []
-
-    labels: list[str] = []
-    confidences: list[float] = []
-    frame_index = 0
-    duration = len(samples) / sample_rate
-    for beat_index, start in enumerate(beat_times):
-        if start >= duration:
-            break
-        end = beat_times[beat_index + 1] if beat_index + 1 < len(beat_times) else duration
-        while frame_index < len(frames) and frames[frame_index][0] < start:
-            frame_index += 1
-        selected: list[list[float]] = []
-        scan = frame_index
-        while scan < len(frames) and frames[scan][0] < end:
-            selected.append(frames[scan][1])
-            scan += 1
-        if not selected:
-            nearest = min(frames, key=lambda frame: abs(frame[0] - (start + end) / 2))
-            selected = [nearest[1]]
-        chroma = [statistics.median(frame[note] for frame in selected) for note in range(12)]
-        total = sum(chroma) or 1.0
-        chroma = [value / total for value in chroma]
-        candidates: list[tuple[float, int, str]] = []
-        for root in range(12):
-            for mode, third in (("major", 4), ("minor", 3)):
-                chord_notes = {root, (root + third) % 12, (root + 7) % 12}
-                chord_energy = chroma[root] + 0.9 * chroma[(root + third) % 12] + 0.8 * chroma[(root + 7) % 12]
-                outside = sum(chroma[note] for note in range(12) if note not in chord_notes)
-                candidates.append((chord_energy - 0.12 * outside, root, mode))
-        candidates.sort(reverse=True)
-        best, root, mode = candidates[0]
-        second = candidates[1][0]
-        confidence = max(0.0, min(1.0, (best - second) / max(abs(best), 1e-9) * 3))
-        labels.append(f"{NOTE_NAMES[root]}{'m' if mode == 'minor' else ''}")
-        confidences.append(round(confidence, 2))
-
-    # A single-beat harmonic guess is commonly a passing note or noisy attack,
-    # not a real chord change. Two passes remove those isolated flashes while
-    # preserving changes that last for at least two detected beats.
-    for _ in range(2):
-        snapshot = labels[:]
-        for index in range(1, len(labels) - 1):
-            if snapshot[index] in {snapshot[index - 1], snapshot[index + 1]}:
-                continue
-            neighbor = index - 1 if confidences[index - 1] >= confidences[index + 1] else index + 1
-            labels[index] = snapshot[neighbor]
-            confidences[index] = round((confidences[index] + confidences[neighbor]) / 2, 2)
-    segments: list[dict[str, object]] = []
-    for index, label in enumerate(labels):
-        start = beat_times[index]
-        end = beat_times[index + 1] if index + 1 < len(beat_times) else duration
-        if segments and segments[-1]["chord"] == label:
-            segments[-1]["end"] = round(end, 4)
-            segments[-1]["confidence"] = round(
-                (float(segments[-1]["confidence"]) + confidences[index]) / 2, 2
-            )
-        else:
-            segments.append(
-                {
-                    "start": round(start, 4),
-                    "end": round(end, 4),
-                    "chord": label,
-                    "confidence": confidences[index],
-                }
-            )
-    return segments
-
-
-def _fft(values: list[complex]) -> list[complex]:
-    size = len(values)
-    result = values[:]
-    j = 0
-    for i in range(1, size):
-        bit = size >> 1
-        while j & bit:
-            j ^= bit
-            bit >>= 1
-        j ^= bit
-        if i < j:
-            result[i], result[j] = result[j], result[i]
-    length = 2
-    while length <= size:
-        angle = -2 * math.pi / length
-        step = complex(math.cos(angle), math.sin(angle))
-        half = length // 2
-        for start in range(0, size, length):
-            weight = 1 + 0j
-            for offset in range(half):
-                even = result[start + offset]
-                odd = result[start + offset + half] * weight
-                result[start + offset] = even + odd
-                result[start + offset + half] = even - odd
-                weight *= step
-        length *= 2
-    return result
-
-
-def estimate_key(samples: list[float], sample_rate: int = SAMPLE_RATE) -> tuple[str, float]:
-    size = 4096
-    window = [0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1)) for i in range(size)]
-    chroma = [0.0] * 12
-    max_frames = min(len(samples) // size, 260)
-    for frame_index in range(max_frames):
-        start = frame_index * size
-        spectrum = _fft([complex(samples[start + i] * window[i], 0) for i in range(size)])
-        for bin_index in range(max(1, round(55 * size / sample_rate)), min(size // 2, round(1760 * size / sample_rate))):
-            frequency = bin_index * sample_rate / size
-            midi_note = round(69 + 12 * math.log2(frequency / 440.0))
-            magnitude = abs(spectrum[bin_index])
-            chroma[midi_note % 12] += magnitude * magnitude
-    total = sum(chroma)
-    if total <= 0:
-        return "Unknown", 0.0
-    chroma = [value / total for value in chroma]
-    candidates: list[tuple[float, int, str]] = []
-    for tonic in range(12):
-        for mode, profile in (("major", MAJOR_PROFILE), ("minor", MINOR_PROFILE)):
-            score = sum(chroma[(tonic + i) % 12] * profile[i] for i in range(12))
-            candidates.append((score, tonic, mode))
-    candidates.sort(reverse=True)
-    best, tonic, mode = candidates[0]
-    second = candidates[1][0]
-    confidence = max(0.0, min(1.0, (best - second) / best * 4)) if best else 0.0
-    return f"{NOTE_NAMES[tonic]} {mode}", round(confidence, 2)
-
-
 def analysis_path(project_folder: Path) -> Path:
     return project_folder / "04_DAW_Project" / "song.analysis.json"
 
 
 def load_analysis(project_folder: Path) -> dict[str, object] | None:
-    """The song analysis, with the beat as corrected by the user."""
+    """The song analysis, with the beat, chords, and key as corrected by the user."""
     analysis = load_detected_analysis(project_folder)
     if analysis is None:
         return None
     try:
-        return apply_correction(analysis, load_correction(project_folder))
+        analysis = apply_correction(analysis, load_correction(project_folder))
     except ValueError:
-        return analysis
+        pass
+    return apply_chord_correction(analysis, load_chord_correction(project_folder))
 
 
 def load_detected_analysis(project_folder: Path) -> dict[str, object] | None:
@@ -459,11 +310,6 @@ def beat_check(grid: BeatGrid, model: str) -> str | None:
     return None
 
 
-def _model_grid(path: Path) -> BeatGrid:
-    beats, downbeats, _ = track_beats_with_model(path)
-    return build_grid(beats, downbeats)
-
-
 def analyze_project(project_folder: Path) -> dict[str, object]:
     drums = _find_stem(project_folder, "drum")
     mix = mix_audio(project_folder)
@@ -474,6 +320,7 @@ def analyze_project(project_folder: Path) -> dict[str, object]:
     rhythm_source = mix or drums
     harmonic_source = mix or drums
     chord_source = _find_stem(project_folder, "other") or harmonic_source
+    bass_source = _find_stem(project_folder, "bass")
     model_error = None
     beats: list[float] = []
     downbeats: list[float] = []
@@ -505,24 +352,37 @@ def analyze_project(project_folder: Path) -> dict[str, object]:
         beats, accents, tempo_confidence = track_beats_from_onsets(rhythm_samples)
     if harmonic_samples is None:
         harmonic_samples = decode_audio(harmonic_source, None)
-    key, key_confidence = estimate_key(harmonic_samples)
-    chord_samples = harmonic_samples if chord_source == harmonic_source else decode_audio(chord_source, None)
+    mix_sound = analyze_spectrum(harmonic_samples)
+    duration = len(harmonic_samples) / SAMPLE_RATE
+    del harmonic_samples
+    chord_sound = mix_sound if chord_source == harmonic_source else analyze_spectrum(decode_audio(chord_source, None))
+    bass_sound = analyze_spectrum(decode_audio(bass_source, None)) if bass_source else None
     grid = build_grid(beats, downbeats, accents=accents)
-    chords = estimate_chords(chord_samples, grid.beats)
-    changes = [float(chord["start"]) for chord in chords[1:]]
+    harmony = analyze_harmony(chord_sound, grid.beats, duration, None, bass_sound, mix_sound)
+    changes = [float(chord["start"]) for chord in harmony.chords[1:]]
     # Same beats, but now the harmony also has a say in where beat 1 is.
     grid = build_grid(beats, downbeats, changes, accents)
+    # Chords mostly change on beat 1, so listen again with the bars known.
+    beat = grid_fields(grid)
+    try:
+        beat = apply_correction(beat, load_correction(project_folder))
+    except ValueError:
+        pass
+    harmony = analyze_harmony(
+        chord_sound, beat["beat_times"], duration, beat["beat_positions"], bass_sound, mix_sound
+    )
     result = {
         **grid_fields(grid),
         "tempo_confidence": tempo_confidence,
-        "key": key,
-        "key_confidence": key_confidence,
+        "key": harmony.key,
+        "key_confidence": harmony.key_confidence,
+        "tuning_cents": harmony.tuning_cents,
         "beat_model": beat_model,
         "beat_model_error": model_error,
         "beat_check": beat_check(grid, beat_model),
-        "chords": chords,
+        "chords": harmony.chords,
         "chord_source": chord_source.name,
-        "chord_model": "beat-chroma-triads-v1",
+        "chord_model": "key-and-bass-triads-v2",
         "rhythm_source": rhythm_source.name,
         "source": harmonic_source.name,
         "analyzed_at": datetime.now(timezone.utc).isoformat(),

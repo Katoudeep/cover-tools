@@ -32,6 +32,7 @@ on the music computer. No accuracy score from a real song has been recorded yet.
 | Improvise page | `cover/static/`, `cover/services/sounds.py`, `gui.py`, `gui_page.py` | New. Tested in a browser; needs `cover sounds` once per computer |
 | Volume matching | `cover/services/loudness.py`, `audio_pipeline.py`, `gui.py`, `gui_page.py` | New. Its FFmpeg steps have not run yet; see [Check volume matching](#check-volume-matching) |
 | Beat detection and beat editor | `cover/services/beat_grid.py`, `song_analysis.py`, `cover/static/beats.js` | New. Measured on generated songs only; see [Check the beat](#check-the-beat) |
+| Key, tuning, chords, and chord editor | `cover/services/harmony.py`, `chord_correction.py`, `cover/static/chords.js` | New. Measured on generated songs only; see [Check chords and key](#check-chords-and-key) |
 | Drum MIDI accuracy | `cover/services/drums.py`, `drum_midi.py`, `drum_tempo.py`, `drum_refine.py`, `drum_accuracy.py`, `song_analysis.py`, `cover/commands/drums.py` | Unit tested, and measured on generated songs |
 
 To confirm that this copy is current, look for an **Improvise** tab in the GUI
@@ -139,9 +140,9 @@ python -m cover sounds
 python -m unittest discover -s cover/tests -t .
 ```
 
-There are 86 tests. On the editing computer 85 passed, and
+There are 99 tests. On the editing computer 98 passed, and
 `test_analysis_cache_uses_fingerprint_and_settings` failed only because
-`ffprobe` is missing there. With FFmpeg installed, all 86 should pass; treat any
+`ffprobe` is missing there. With FFmpeg installed, all 99 should pass; treat any
 failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
 
 ## How the code fits together
@@ -166,7 +167,8 @@ failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
 | `02_Short_Edit/` | `*SHORT_MASTER*.wav`; UVR uses it instead of the source when present |
 | `03_Stems/` | Stems exported by hand from UVR |
 | `03_Stems/MIDI/` | `drums.mid` and `drums.analysis.json` |
-| `04_DAW_Project/song.analysis.json` | Tempo, beats, meter, key, and chords |
+| `04_DAW_Project/song.analysis.json` | Tempo, beats, meter, key, tuning, and chords, as detected |
+| `04_DAW_Project/chords.correction.json` | Chords and key set by the user |
 | `04_DAW_Project/Analysis/` | Loudness, peak, and silence measurements |
 | `05_Performance/` | `lyrics.lrc` and `performance.json` |
 | `06_Exports/Recording/`, `06_Exports/Live/` | Export packages, each with a `manifest.json` |
@@ -257,8 +259,8 @@ gave no way to set exact chords. How to use the page is in
   `STYLES` in `improvise_theory.js`. To add a style, add an entry there.
 - Each round is a block with its own key, prepared before it starts, so the bass
   can lead into the new key and the page can show it early.
-- Song chords come from `song.analysis.json`: at most two per bar, and only major
-  and minor, because that is all the analysis detects.
+- Song chords come from `song.analysis.json`: at most two per bar.
+  Detection gives only major and minor; the chord editor adds others.
 
 Planned next, in this order:
 
@@ -297,6 +299,31 @@ No real song has been measured. On the music computer:
    beat 1, drift). Use them to improve the detection.
 4. Create a Live package for a song with a pickup and check the click against the
    backing in Logic. Live packages made earlier may have a misplaced click.
+
+## Check chords and key
+
+- `harmony.py` measures the tuning, then finds chords and key together from the
+  whole song. Bars, the bass line, and the key help to choose each chord. It is
+  standard-library Python and needs no model.
+- Corrections are in `04_DAW_Project/chords.correction.json`, applied by
+  `load_analysis` like the beat correction.
+
+| 30 generated songs, not used while building it | Before | Now |
+| --- | --- | --- |
+| Beats with the right chord, full mix | 47% | 97% |
+| Beats with the right chord, Other and Bass stems | 79% | 99% |
+| Right key | 60% | 90% |
+
+Those songs have clean, simple sounds, correct beats, and mostly chords of the key,
+so real songs will score lower. No real song has been measured. A recording exactly
+a quarter tone off can be named a half step away; the chords are then all shifted.
+
+On the music computer:
+
+1. Separate stems, then click **Analyze again** and compare the key and chords with a
+   chart you trust. Start with the amber chords in **Fix chords**.
+2. Note the song, its real key, and wrong chords. Main suspects: distorted guitars,
+   songs that change key, and chords outside major and minor.
 
 ## Check volume matching
 
@@ -549,7 +576,7 @@ Analysis also creates a beat-aligned chord timeline, preferring the separated
 **Other** stem over the full source mix. During playback, Review displays the
 current and next chord and highlights current chord tones on the selected
 fretboard or piano map. Live highlighting can be disabled independently while
-the chord names remain visible, and the choice persists per project. The chord model currently recognizes major and minor
+the chord names remain visible, and the choice persists per project. The chord detection recognizes major and minor
 triads; extended, suspended, slash, and ambiguous chords may be simplified to
 the nearest triad. Existing projects must be analyzed again to add chord data.
 

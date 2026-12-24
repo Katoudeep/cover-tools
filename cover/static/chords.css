@@ -1,0 +1,26 @@
+#chord-editor{width:min(1180px,calc(100vw - 32px));max-width:none;height:min(860px,calc(100vh - 32px));padding:24px;border:1px solid #444;border-radius:8px;background:#181818;color:var(--ink);overflow:hidden}
+#chord-editor[open]{display:flex;flex-direction:column}
+#chord-editor::backdrop{background:rgba(0,0,0,.72)}
+#chord-editor h2{margin:0}
+#chord-editor p{margin:6px 0 0;color:var(--muted);font-size:14px}
+#chord-editor select,#chord-editor input:not([type=checkbox]){width:auto;min-height:36px}
+.chord-row,#chord-editor footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px}
+.chord-row label:not(.check){color:var(--muted);font-size:14px}
+.chord-row .push{margin-left:auto}
+#chord-bars{flex:1 1 200px;min-height:150px;margin-top:14px;overflow:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;gap:6px;user-select:none}
+.chord-bar{position:relative;display:flex;min-height:58px;padding-top:18px;background:var(--raise);border-radius:4px;overflow:hidden}
+.chord-bar>small{position:absolute;top:3px;left:7px;color:var(--muted);font-size:12px}
+.chord-beat{flex:1 1 0;min-width:0;padding:0 0 8px 7px;border:0;border-radius:0;background:none;color:var(--ink);font:700 19px/1.4 var(--display);text-align:left;white-space:nowrap;cursor:pointer;overflow:visible}
+.chord-beat.unsure{color:var(--amber)}
+.chord-beat.edited{color:#7fd6a4}
+.chord-beat.on{background:rgba(255,255,255,.2)}
+.chord-beat.now{box-shadow:inset 0 -4px var(--red)}
+.chord-beat:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#chord-palette{display:flex;flex-wrap:wrap;gap:6px}
+#chord-palette .btn{min-width:50px}
+#chord-editor #chord-name{width:104px}
+#chord-editor #chord-message{min-height:21px;color:var(--ink)}
+#chord-editor #chord-message.bad{color:var(--amber)}
+.chord-key i{font-style:normal}.chord-key .unsure{color:var(--amber)}.chord-key .edited{color:#7fd6a4}
+#chord-editor footer span{flex:1}
+@media(max-width:620px){#chord-editor{padding:16px;overflow:auto}#chord-editor[open]{display:block}#chord-bars{grid-template-columns:repeat(2,minmax(0,1fr));max-height:44vh}#chord-editor .btn,#chord-editor select,#chord-editor input:not([type=checkbox]){min-height:44px}.chord-row .push{margin-left:0}}

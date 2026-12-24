@@ -274,8 +274,11 @@ function songBars(analysis){
   if(!chords.length)return[];
   let starts=beats.filter((_,i)=>positions[i]===1);if(starts.length<2)starts=analysis?.downbeat_times||[];
   const bars=[];let held=chords[0].chord;
+  // The band needs a third. A power chord gets the one that belongs to the key.
+  const home=songKey(analysis.key),inKey=pc=>MODE_STEPS[home.mode].includes(mod(pc-home.tonic,12));
+  const playable=name=>{const power=/^([A-G][♯♭]?)5$/.exec(name);return power?power[1]+(inKey(parseNote(power[1]).pc+3)&&!inKey(parseNote(power[1]).pc+4)?'m':''):name};
   const longest=(from,to)=>{const time={};for(const c of chords){const shared=Math.min(to,c.end)-Math.max(from,c.start);if(shared>0)time[c.chord]=(time[c.chord]||0)+shared}
-    const best=Object.entries(time).sort((a,b)=>b[1]-a[1])[0];if(best)held=best[0];return held};
+    const best=Object.entries(time).sort((a,b)=>b[1]-a[1])[0];if(best)held=best[0];return playable(held)};
   for(let i=0;i+1<starts.length;i++){
     const from=starts[i],to=starts[i+1],middle=(from+to)/2,first=longest(from,middle),second=longest(middle,to);
     bars.push({start:from,chords:first===second?[first]:[first,second]});

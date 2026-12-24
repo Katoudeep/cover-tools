@@ -66,8 +66,8 @@ sounds. After that it needs no internet.
   and `VII` already mean the flat ones.
 - **From my songs:** choose an analyzed song. Its key and tempo are set, and you
   pick a repeated part or a range of bars. Change the key to practice it elsewhere.
-  The chords are estimated and only major or minor; **Edit chords** lets you
-  correct them. Your song analysis is not changed.
+  Chords you fixed in the chord editor are included. **Edit chords** changes only
+  this exercise; use **Fix chords** in Review to correct the song itself.
 - **Change key:** move up a fourth, up a half step, or to any key, every one, two,
   or four rounds. The coming key appears under **Next**. Stop returns to your key.
 - **Style:** Rock, Driving rock, Blues shuffle, Slow blues 12/8, Funk, Soul,
@@ -114,13 +114,35 @@ metronome, bar counter, Improvise, drum MIDI tempo, and Live click. Drum MIDI an
 Live packages that already exist must be created again. **Use detected beat**
 undoes the correction.
 
+## Fix chords and key
+
+**Fix chords** in Review, or **Edit chords** on Overview, opens the chord editor.
+Every bar of the song is shown. Amber chords are the ones the detection was unsure
+about, so check those first. Green chords were set by you.
+
+1. Select a bar. Shift-click extends the selection; **Select by** switches to half
+   bars or single beats.
+2. Press **Play**, with **Loop selection** if needed. **Hear chord** (key `H`)
+   plays the written chord so that you can compare.
+3. Click a chord of the key, or type another one. Accepted: `Em`, `E5`, `E7`,
+   `Emaj7`, `Em7`, `Esus2`, `Esus4`, `E6`, `Em6`, `Edim`, `Eaug`.
+
+- **Change every … in the song** replaces the same chord everywhere.
+- **Copy** and **Paste** repeat a corrected verse or chorus.
+- **Key** sets the key for Review and Improvise.
+- **Use detected here** and **Use all detected** undo your corrections.
+
+Arrow keys move between bars, Space plays, and Cmd/Ctrl+Z undoes. Corrections stay
+when you analyze the song again. Fix the beat first: chords are placed on beats.
+
 ## Song analysis and Study mode
 
 Select a project and use **Analyze song** on Overview. CoverForge prefers the
 full mix, falls back to the drum stem when the mix is unclear, and runs the local Beat This `small0` transformer to produce
 individual beat and downbeat timestamps. It falls back to a
 simpler built-in tracker when the model is unavailable. Musical key is estimated
-from the full mix. Results are written to
+from the whole song and its chords. If the recording is not tuned to A = 440 Hz,
+Overview shows by how much. Results are written to
 `04_DAW_Project/song.analysis.json`.
 
 Review includes a Study section:
@@ -159,18 +181,18 @@ lowest string to the highest. The key root is red and other scale tones are whit
 
 The map remains visible during playback and follows the analyzed timeline with
 a live bar-and-beat indicator. Analysis also estimates a beat-aligned chord
-timeline from the **Other** stem when available, or from the source mix as a
-fallback. Review shows the current chord on the left of the lyrics and the next chord on the right while playing; current chord
+timeline from the **Other** and **Bass** stems when available, or from the source mix as a
+fallback, so analyze again after separating stems. Review shows the current chord on the left of the lyrics and the next chord on the right while playing; current chord
 tones turn amber and the chord root is ringed on the fretboard or keyboard.
 Uncheck **Highlight live chord tones** to retain the chord display without
 changing the key/scale map. This preference is saved separately per project.
 Hover over the current chord to see its confidence estimate.
 
 The root, pattern, instrument, tuning, and neck area are saved in the project
-session. Chord recognition currently targets major and minor triads. Seventh,
+session. A new key replaces the saved root. Chord recognition targets major and minor triads. Seventh,
 suspended, slash, and extended chords may therefore appear as their nearest
-major or minor triad, especially in dense mixes. Run **Analyze song** again for
-projects analyzed before this feature was added.
+major or minor triad; correct them in the chord editor. Run **Analyze song** again for
+projects analyzed by an older version.
 
 ### Keyboard shortcuts
 
