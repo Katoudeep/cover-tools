@@ -145,6 +145,21 @@ suspended, slash, and extended chords may therefore appear as their nearest
 major or minor triad, especially in dense mixes. Run **Analyze song** again for
 projects analyzed before this feature was added.
 
+### Keyboard shortcuts
+
+These keys work while no text field or menu is focused, so a MIDI controller such
+as the MPK mini (see the `mpk-workstation` project) can drive the player.
+
+| Key | Action |
+| --- | --- |
+| K | Play or pause on Review; start or stop the band on Improvise |
+| S | Stop and return to the start |
+| J / L | Back / forward 5 seconds |
+| A / B / X | Set loop A / set loop B / clear the loop |
+| M | Metronome on or off |
+| , / . | Slower / faster by 5% |
+| R / V | Go to Review / Live |
+
 Study controls affect preview playback only. They never modify the source or
 stem files.
 
