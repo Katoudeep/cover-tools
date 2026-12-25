@@ -25,7 +25,7 @@ uv venv && uv pip install -e .        # Must be editable: config.toml is located
 
 **Layers.** `cover/cli.py` registers Typer commands from `cover/commands/`, which are thin wrappers that turn service exceptions into exit codes. The logic lives in `cover/services/`. One exception to the direction: `services/audio_pipeline.py` imports `find_source_audio` from `commands/uvr.py`. `commands/archive.py` and `commands/backup.py` are empty placeholders.
 
-**The project folder is the database.** There is no other state store. Each song is a directory under the `active` workspace path, and features communicate through files in it:
+**The project folder is the database.** There is no other state store, apart from the ideas of the Write page. Each song is a directory under the `active` workspace path, and features communicate through files in it:
 
 | Path in the song folder | Contents |
 | --- | --- |
@@ -42,11 +42,17 @@ Stem roles are inferred from filename substrings (`drum`, `vocal`, `guitar`/`gtr
 
 **Two different "analyze" features.** `cover analyze` and the GUI's `analyze-audio` job run the technical measurement. The GUI's `POST /api/analyze` runs the musical analysis, which has no CLI command.
 
-**GUI.** `services/gui.py` is a stdlib `ThreadingHTTPServer` bound to 127.0.0.1. The whole frontend (HTML, CSS, JS) is one string, `INDEX_HTML` in `services/gui_page.py`. The `INDEX_HTML` in `gui.py` is an unused older version; do not edit it. Work runs in one of two ways:
+**GUI.** `services/gui.py` is a stdlib `ThreadingHTTPServer` bound to 127.0.0.1. Most of the frontend (HTML, CSS, JS) is one string, `INDEX_HTML` in `services/gui_page.py`. The `INDEX_HTML` in `gui.py` is an unused older version; do not edit it. Work runs in one of two ways:
 - `POST /api/jobs` starts a background job. `build_command` validates parameters and builds an argument list that `JobManager` runs as `python -m cover <command>`. A new CLI option therefore needs a matching change in `build_command` to reach the GUI. Jobs have no stdin, so commands must not prompt.
 - Other endpoints (session, lyrics, pitch preview, musical analysis) call services directly in the request thread.
 
-**Improvise page.** This is the one part of the frontend outside `gui_page.py`. `cover/static/improvise_theory.js` holds the music rules (spelling, chords, scales, band patterns) with no page or audio code; `improvise.js` holds playback and controls; `sounds/*.json` holds MP3 notes as base64. These files are not in Git: `cover sounds` (`cover/services/sounds.py`) downloads pinned, checksum-verified versions, and the page falls back to generated sounds without them. Do not commit them (credits in `sounds/CREDITS.md`). The server only serves names listed in `STATIC_FILES` in `gui.py`. It shares `drawInstrument`, `tuningOptions`, `noteIndex`, and the `IMPROV_*` tables with Review, so check both pages when changing those. `cover/tests/test_improvise.py` runs the theory file through macOS `osascript`.
+**Improvise page.** Newer parts of the frontend are files in `cover/static/`. `improvise_theory.js` holds the music rules (spelling, chords, scales, band patterns) with no page or audio code; `improvise.js` holds playback and controls; `band_sounds.js` holds the instruments and the one audio context, shared with Write; `sounds/*.json` holds MP3 notes as base64. These files are not in Git: `cover sounds` (`cover/services/sounds.py`) downloads pinned, checksum-verified versions, and the page falls back to generated sounds without them. Do not commit them (credits in `sounds/CREDITS.md`). The server only serves names listed in `STATIC_FILES` in `gui.py`. It shares `drawInstrument`, `tuningOptions`, `noteIndex`, and the `IMPROV_*` tables with Review, so check both pages when changing those. `cover/tests/test_improvise.py` runs the theory file through macOS `osascript`.
+
+**Write page.** `chord_library.js` (rules only: chord types, slash chords, guitar shapes, piano positions, suggestions) and `write.js` (page, playback, saving). The band is Improvise's `arrange`; a segment may bring its own `bass` and `voicing`. Chords are saved by name, so every `suffix` in `TYPES` must survive `parse(name(chord))` and match `CHORD` in `ideas.py`. `ideas.py` keeps each idea in its own folder below `Ideas/`, outside the songs, and refuses a save whose `revision` is out of date. Those folders may hold the user's Logic projects: never delete or replace anything there except `idea.json`, `<name>.mid`, and `chords.txt`. `cover/tests/test_chord_library.py` runs the rules through `osascript`.
+
+**Lyrics.** `lyrics.js` drives the Live page. `lyrics_search.py` asks LRCLIB only after the user searches, with only the title and artist. `lyric_timing.py` moves found times to fit the Vocals stem (`line_up`, which must return no shift when unsure) and times plain words with `lyric-align` (`cover lyrics`). Guessed times are listed in `settings.unsure` of `performance.json` by their time in seconds, so a line is no longer unsure once its time changes. New times must reset `practice_offset_seconds`. `clean_lyrics` in `lyrics.py` is the only place that removes labels and web page text.
+
+**Navigation.** `showView(id)` switches pages. `SONG_VIEWS` lists the pages of the Songs area; the song bar shows only there. `--bar` in the CSS is the height of the header and changes with it.
 
 Project names and media paths from requests must go through `_project_folder` / `resolve_project_media`, which block path traversal.
 
@@ -62,7 +68,7 @@ Project names and media paths from requests must go through `_project_folder` / 
 
 **Replacing and removing songs.** `song_files.py` decides what CoverForge can make again (`MADE_AGAIN`) and what is the user's own work. When a feature writes a new file into a project, add it to `MADE_AGAIN`, or a reload will keep it as the user's. Files are first moved aside together, so a failure can put them back.
 
-**ML workers stay out of this environment.** ADTOF (drums) and Beat This (beats) are installed separately with `uv tool install` on Python 3.12 and called as subprocesses, so do not add PyTorch as a dependency. ADTOF is required for `cover drums`; musical analysis falls back to a built-in onset tracker without Beat This. See `cover/DRUM_TRANSCRIPTION.md` and `cover/GUI.md` for setup and feature details.
+**ML workers stay out of this environment.** ADTOF (drums), Beat This (beats), and lyric-align (lyrics, optional) are installed separately with `uv tool install` on Python 3.12 and called as subprocesses, so do not add PyTorch as a dependency. ADTOF is required for `cover drums`; musical analysis falls back to a built-in onset tracker without Beat This. See `cover/DRUM_TRANSCRIPTION.md` and `cover/GUI.md` for setup and feature details.
 
 **Configuration** comes from the tracked `config.toml` (workspace, archive drive, and tool paths). `.env` is not read by the code. `audio_pipeline.py`, `audio_probe.py`, `song_analysis.py`, and the GUI pitch preview call `ffmpeg`/`ffprobe` by name and ignore `[tools].ffmpeg`.
 

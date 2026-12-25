@@ -1,0 +1,99 @@
+/* Write: the idea on top, its chords, then the chosen chord beside the instruments. */
+#write.active{flex:1;display:flex;flex-direction:column}
+#write [hidden]{display:none}
+#write-content{flex:1;display:flex;flex-direction:column}
+#write .study-field{width:auto;min-width:0}
+.write-bar{display:flex;flex-wrap:wrap;align-items:end;gap:10px 14px;padding:14px 0}
+.write-bar .study-field{flex:0 1 220px}
+.write-bar .btn.small{min-height:34px}
+.write-actions{margin-left:auto}.write-status{margin-right:8px;color:var(--muted);font-size:13px}.write-status.bad{color:var(--red-text)}
+.write-controls{display:grid;grid-template-columns:76px 96px auto repeat(4,minmax(0,1fr));align-items:end;gap:14px 18px;padding:14px calc(var(--gutter));margin:0 calc(var(--gutter)*-1);border-top:1px solid var(--line);background:#171717}
+.write-controls .check{min-height:34px;white-space:nowrap}
+.write-controls .tuning-custom{margin-top:6px}.write-controls .tuning-custom.bad{border-color:var(--red)}
+.write-song{margin:0 calc(var(--gutter)*-1);padding:14px var(--gutter);border-block:1px solid #333;background:#0b0b0b}
+.write-parts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.write-parts>input,.write-parts>select{width:150px;min-height:32px;font-size:13px}.write-parts>select{width:190px;margin-left:auto}
+.write-tabs{display:flex;flex-wrap:wrap;gap:4px}
+.write-tabs button{min-height:32px;padding:0 13px;border:0;border-radius:var(--radius);background:none;color:var(--muted);font:600 14px/1 var(--display);cursor:pointer}
+.write-tabs button:hover{color:var(--ink)}.write-tabs button.active{background:#2b2b2b;color:var(--ink)}
+.write-progression{display:flex;flex-wrap:wrap;gap:6px}
+.write-slot,.write-add{display:grid;align-content:center;justify-items:center;gap:3px;min-height:74px;padding:6px 12px;border:1px solid #3a3a3a;border-radius:var(--radius);background:#1d1d1d;color:var(--ink);font:inherit;cursor:pointer}
+.write-slot{flex:var(--beats) 1 calc(48px + var(--beats)*20px);max-width:calc(70px + var(--beats)*42px)}
+.write-slot strong{font:700 23px/1.1 var(--display);white-space:nowrap}.write-slot small{color:var(--muted);font-size:12px;white-space:nowrap}
+.write-slot:hover,.write-add:hover{background:#292929}
+.write-slot.picked{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.write-slot.playing{background:#2f2817}.write-slot.playing strong{color:var(--amber)}
+.write-add{flex:0 0 auto;min-width:96px;border-style:dashed;background:none;color:var(--muted)}
+#write-padding:not(:empty){margin-top:8px}
+.write-desk{display:grid;grid-template-columns:minmax(372px,462px) minmax(0,1fr)}
+.write-chord{padding:18px 32px 28px 0;border-right:1px solid var(--line)}
+.write-name-row{display:flex;align-items:end;gap:8px}.write-name-row .field{flex:1;min-width:0}
+#write-chord-name{min-height:44px;color:var(--amber);font:700 24px/1 var(--display)}
+.write-name-row .btn{min-height:44px}
+#write-explain{min-height:45px;margin:8px 0 12px}
+.write-fields{display:grid;grid-template-columns:70px minmax(0,1.5fr) minmax(0,1fr) 88px;gap:10px;margin-bottom:12px}
+#write-empty .btn{margin-top:12px}
+#write-suggest-title{margin-top:26px}
+#write-suggestions h3{margin:14px 0 6px;color:var(--muted);font-size:13px;font-weight:500}
+.write-ideas{border-top:1px solid var(--line)}
+.write-ideas button{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:baseline;gap:10px;width:100%;padding:6px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.write-ideas button:hover{background:#242424}
+.write-ideas strong{font:700 16px/1.3 var(--display)}.write-ideas span{color:var(--muted);font-size:13px;line-height:1.4}
+.write-play{min-width:0;padding:18px 0 28px 32px}
+.write-now{display:flex;align-items:baseline;gap:18px;min-height:46px}
+.write-now strong{color:var(--amber);font:700 38px/1.15 var(--display);letter-spacing:-.02em}.write-now span{color:var(--ink);font-size:17px}.write-now .check{margin-left:auto}
+.write-instrument{margin-top:8px}
+.write-instrument-head{display:flex;align-items:center;gap:14px;min-height:34px;margin-bottom:6px}
+.write-instrument-head h2{font-size:16px}.write-instrument-head span{color:var(--muted);font-size:13px}.write-instrument-head .toolbar{flex-wrap:nowrap;margin-left:auto}
+.write-instrument-head .check{margin-right:8px;font-size:13px;white-space:nowrap}
+.write-count{min-width:62px;text-align:center;white-space:nowrap}
+.write-play .fretboard{--string:25px}.write-play .tone{width:23px;height:23px;font-size:11.5px}
+.write-play .fret-cell.string{font-size:13px}.write-play .fret-cell.number{height:19px;font-size:12px}
+.write-play .tone.muted{background:none;box-shadow:none;color:var(--red-text);font-size:18px}
+.write-play .tone.chord-root{box-shadow:0 0 0 2px #201d1b,0 0 0 4px var(--amber)}
+.keyboard.write-keys{grid-template-columns:repeat(22,1fr);height:116px}
+.write-keys .piano-key{padding-bottom:7px}.write-keys .piano-key.black{width:3%;padding-bottom:5px}
+.write-keys .piano-key .tone{width:24px;height:24px}.write-keys .piano-key.black .tone{width:22px;height:22px;font-size:11px}
+.write-notes{padding:18px 0 26px;border-top:1px solid var(--line)}
+.write-notes textarea{display:block;width:100%;padding:10px 12px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--field);color:var(--ink);font:inherit;resize:vertical}
+.transport.write-transport{grid-template-columns:auto minmax(110px,auto) 140px minmax(200px,1fr) auto 170px;gap:8px 18px}
+#write-play{min-width:120px;min-height:44px;font:700 17px/1 var(--display)}.write-play{min-height:0}
+#write-scope{min-height:34px;font-size:14px}
+.write-mutes{flex-wrap:nowrap;gap:4px}.write-mutes .btn.muted{background:none;color:#8d8d8d;text-decoration:line-through}
+#write-library{width:min(1120px,calc(100vw - 32px));max-width:none;height:min(820px,calc(100vh - 32px));padding:0;border:1px solid #444;border-radius:8px;background:#181818;color:var(--ink)}
+#write-library[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#write-library::backdrop,#write-logic::backdrop{background:rgba(0,0,0,.72)}
+#write-library header{display:flex;align-items:end;gap:16px;padding:18px 24px;border-bottom:1px solid var(--line)}
+#write-library header h2{margin-right:auto;align-self:center}#write-search{width:230px}
+#write-library-list{padding:4px 24px 24px;overflow-y:auto}
+#write-library-list h3{margin:20px 0 8px}#write-library-list>p{padding-top:24px}
+.write-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.write-cards button{display:grid;align-content:start;gap:1px;padding:10px 12px;border:1px solid #393939;border-radius:var(--radius);background:#202020;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.write-cards button:hover{background:#2a2a2a}.write-cards button.on{border-color:var(--amber);background:#2b2518}
+.write-cards strong{font:700 19px/1.25 var(--display)}.write-cards span{font-size:13px}.write-cards small{color:var(--muted);font-size:12.5px;line-height:1.4}
+#write-library footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 24px;border-top:1px solid #444;background:#202020}
+#write-library-pick{display:flex;align-items:center;gap:28px;min-width:0}#write-library-pick strong{font:700 26px/1.1 var(--display);color:var(--amber)}
+.write-diagrams{display:flex;gap:16px}.write-diagrams text{fill:#ddd;font-size:11px}
+#write-logic{width:min(560px,calc(100vw - 32px));padding:24px;border:1px solid #444;border-radius:8px;background:#181818;color:var(--ink)}
+#write-logic p{margin:10px 0}#write-logic code{display:block;overflow-wrap:anywhere;color:var(--muted)}
+#write-logic footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+/* While you read the suggestions, all three instruments stay in view. */
+@media(min-width:1241px) and (min-height:760px){.write-play{align-self:start;position:sticky;top:var(--bar)}}
+@media(min-width:1700px){.write-play .fretboard{--string:36px}.write-play .tone{width:30px;height:30px;font-size:13px}.keyboard.write-keys{height:170px}}
+@media(max-width:1240px){
+  .write-controls{grid-template-columns:76px 96px auto repeat(2,minmax(0,1fr))}
+  .write-controls>:nth-last-child(2){grid-column:1/4}.write-controls>:last-child{grid-column:4/-1}
+  .write-desk{grid-template-columns:minmax(0,1fr)}
+  .write-chord{padding-right:0;border-right:0}
+  .write-play{order:-1;padding:14px 0 18px;border-bottom:1px solid var(--line)}
+  .transport.write-transport{grid-template-columns:auto minmax(100px,auto) 130px minmax(0,1fr) auto}.write-transport .master{display:none}
+}
+@media(max-width:900px){
+  .write-controls{grid-template-columns:1fr 1fr}.write-controls>*,.write-controls>:nth-last-child(2),.write-controls>:last-child{grid-column:auto}
+  .write-parts>select{margin-left:0}
+  .write-instrument-head{flex-wrap:wrap;gap:4px 14px}
+  .transport.write-transport{grid-template-columns:auto minmax(0,1fr) 120px}.write-transport .jam-tempo{grid-column:1/-1}.write-mutes{display:none}
+  .write-fields{grid-template-columns:1fr 1fr}
+  #write-play{min-width:92px}#write-position{font-size:15px}
+  #write-library header{flex-wrap:wrap}#write-library footer{flex-wrap:wrap}.write-diagrams svg:nth-child(n+3){display:none}
+}

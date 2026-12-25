@@ -1,8 +1,10 @@
 import shutil
 from rich.console import Console
+from rich.markup import escape
 
 from cover.services.config import get_workspace_paths, get_archive_paths, get_tools
 from cover.services.drums import DrumTranscriptionError, resolve_adtof_executable
+from cover.services.lyric_timing import INSTALL_COMMAND, timing_program
 from cover.services.song_analysis import beat_model_executable
 from cover.services.sounds import missing_sounds
 
@@ -34,6 +36,12 @@ def doctor() -> None:
         console.print(f"✅ Beat This: {beat_model}")
     else:
         console.print("⚠️ Beat This: not installed (using basic beat fallback)")
+
+    lyric_timer = timing_program()
+    if lyric_timer:
+        console.print(f"✅ lyric-align: {lyric_timer}")
+    else:
+        console.print(f"⚠️ lyric-align: not installed (only for timing lyrics from the vocals: {escape(INSTALL_COMMAND)})")
 
     absent = missing_sounds()
     if absent:

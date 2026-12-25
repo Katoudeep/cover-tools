@@ -11,7 +11,7 @@ Author: Jaime Castellanos
 # Handover: Start Here
 
 Read this section first if you are picking the project up on another computer
-or are an AI assistant new to it. It describes the state on 2026-12-23.
+or are an AI assistant new to it. It describes the state on 2026-12-25.
 
 More detail lives in:
 
@@ -33,11 +33,15 @@ on the music computer. No accuracy score from a real song has been recorded yet.
 | Volume matching | `cover/services/loudness.py`, `audio_pipeline.py`, `gui.py`, `gui_page.py` | New. Its FFmpeg steps have not run yet; see [Check volume matching](#check-volume-matching) |
 | Beat detection and beat editor | `cover/services/beat_grid.py`, `song_analysis.py`, `cover/static/beats.js` | New. Measured on generated songs only; see [Check the beat](#check-the-beat) |
 | Key, tuning, chords, and chord editor | `cover/services/harmony.py`, `chord_correction.py`, `cover/static/chords.js` | New. Measured on generated songs only; see [Check chords and key](#check-chords-and-key) |
+| Write page: chords, ideas, MIDI for Logic | `cover/static/write.js`, `chord_library.js`, `band_sounds.js`, `cover/services/ideas.py` | New. Tested in a browser; the MIDI file has not been opened in Logic yet, see [Write music](#write-music) |
+| Find and time lyrics | `cover/services/lyrics_search.py`, `lyric_timing.py`, `lyrics.py`, `cover/static/lyrics.js` | New. Search and tapping tested in a browser; timing from real vocals has not run yet, see [Find and time lyrics](#find-and-time-lyrics) |
 | Reload and remove songs | `cover/services/song_files.py`, `cover/commands/songs.py`, `cover/static/songs.js` | New. Real downloads and the macOS Trash were not tried; see [Reload or remove a song](#reload-or-remove-a-song) |
 | Drum MIDI accuracy | `cover/services/drums.py`, `drum_midi.py`, `drum_tempo.py`, `drum_refine.py`, `drum_accuracy.py`, `song_analysis.py`, `cover/commands/drums.py` | Unit tested, and measured on generated songs |
 
-To confirm that this copy is current, look for an **Improvise** tab in the GUI
-after restarting it. If it is missing, follow the next section.
+To confirm that this copy is current, look for **Find lyrics** on the Live page of the GUI
+after restarting it. If it is missing, follow
+[Bring this version over](#bring-this-version-over-from-a-usb-drive). Then do
+[Steps for the version of 2026-12-25](#steps-for-the-version-of-2026-12-25).
 
 ## Bring this version over from a USB drive
 
@@ -68,10 +72,51 @@ it from the copy instead:
    compare the two and merge them with the owner's agreement.
 4. Install the instrument sounds, which are not in Git. See
    [Install the Improvise sounds](#install-the-improvise-sounds).
-5. Continue with the setup and tests below. When everything works and the owner
+5. Do the [steps for the new version](#steps-for-the-version-of-2026-12-25). When everything works and the owner
    agrees, run `git push` from this computer, then delete the copy in Downloads.
 
 Song projects live in `~/Music/CoverProjects`, so this does not touch them.
+
+## Steps for the version of 2026-12-25
+
+New: a simpler header, the **Write** page, and three ways to get timed lyrics. Do these
+steps in order on the music computer, after bringing the version over.
+
+1. Update the environment and look at the tools:
+
+   ```bash
+   cd ~/Developer/cover-tools
+   uv pip install -e .
+   source .venv/bin/activate
+   cover doctor
+   ```
+
+   If **Improvise sounds** has no check mark, run `python -m cover sounds`. The Write
+   page uses the same sounds.
+2. Run the tests: `python -m unittest discover -s cover/tests -t .` All 153 should pass.
+3. Install the program that times lyrics from the vocals, after the owner agrees:
+
+   ```bash
+   uv tool install "lyric-align[asr]" --python 3.12
+   ```
+
+   Run `cover doctor` again. **lyric-align** should have a check mark. If the program is
+   not found, open a new Terminal window or run `uv tool update-shell`.
+4. Stop the running GUI and start it again. Reload the page in the browser. The top bar
+   should show **Songs**, **Improvise**, and **Write**.
+5. Lyrics, with a song that already has stems. Open **Live**:
+   - **Find lyrics:** search, choose **Use**, and play the song in Review.
+   - **Times from the vocals:** paste the words of a song and choose **Start**. The first
+     run downloads the speech model, 1.5 GB for *Better* or 0.5 GB for *Smaller*. Ask the
+     owner which one first. Note how long it takes and how many lines need a check.
+   - **Tap the times:** correct one line and save.
+6. Write page: make a short idea, choose **Create Logic file**, then **Open in Logic Pro**.
+   The tempo, the tracks, and the chord markers should be right.
+7. Finish the open checks in [Write music](#write-music) and
+   [Find and time lyrics](#find-and-time-lyrics), and write the results there. Do not
+   write lyrics into this repository.
+8. Show the owner what worked and what did not. Commit fixes and push only when the owner
+   asks.
 
 ## Working agreements
 
@@ -86,7 +131,8 @@ These are the owner's decisions. Follow them unless the owner changes them.
   its cost first.
 - Keep existing CLI options, GUI controls, and output file names working.
 - Never modify the downloaded source or the stems. Write new files instead.
-- Keep everything local: no uploads, and no web fonts or scripts in the GUI.
+- Keep everything local: no uploads, and no web fonts or scripts in the GUI. The
+  lyrics search is the one exception the owner approved: it sends a title and artist.
 
 ## Set up on the music computer
 
@@ -104,13 +150,15 @@ cover doctor
 `uv sync` and `uv run cover` do not install the `cover` command, because
 `pyproject.toml` has no build system.
 
-The two machine-learning workers are separate installs. Do not add them or
+The machine-learning workers are separate installs. Do not add them or
 PyTorch to `pyproject.toml`.
 
 - **ADTOF** is required for drum MIDI. Use the pinned install command in
   [DRUM_TRANSCRIPTION.md](cover/DRUM_TRANSCRIPTION.md).
 - **Beat This** is optional but recommended for tempo and beats. See
   [Optional ML beat tracking](#optional-ml-beat-tracking).
+- **lyric-align** is optional. It sets the times of lyrics from the vocals. See
+  [Find and time lyrics](#find-and-time-lyrics).
 
 Restart the GUI after updating, because a running server keeps serving
 the old page.
@@ -141,10 +189,11 @@ python -m cover sounds
 python -m unittest discover -s cover/tests -t .
 ```
 
-There are 118 tests. On the editing computer 117 passed, and
+There are 153 tests. On the editing computer 152 passed, and
 `test_analysis_cache_uses_fingerprint_and_settings` failed only because
-`ffprobe` is missing there. With FFmpeg installed, all 118 should pass; treat any
-failure as real. The tests do not run ADTOF, Beat This, UVR, or a browser.
+`ffprobe` is missing there. With FFmpeg installed, all 153 should pass; treat any
+failure as real. The tests do not run ADTOF, Beat This,
+lyric-align, UVR, a browser, or an internet search.
 
 ## How the code fits together
 
@@ -188,7 +237,8 @@ only in the GUI.
 The owner asked for a dark neutral look with more character. An earlier version
 with a sidebar was replaced, as were a heavy condensed typeface and DIN.
 
-- **Layout:** one top bar holds the project picker, page tabs, and Activity.
+- **Layout:** the top bar holds Songs, Improvise, Write, and Activity. A second row
+  with the song picker and the song's pages shows only in Songs.
   Pages use the full width and are divided by thin lines, not rounded cards.
 - **Review:** current chord on the left, lyrics in the middle, next chord on the
   right. Below are the fretboard or piano, the mixer strips, and the playback
@@ -266,11 +316,66 @@ gave no way to set exact chords. How to use the page is in
 Planned next, in this order:
 
 1. Fading help: hide the notes, then the chord names.
-2. Export the backing track as MIDI for Logic.
-3. Styles in 3/4 and 6/8. Everything is in 4/4 now.
+2. Styles in 3/4 and 6/8. Everything is in 4/4 now.
 
 Still to be judged by a player: the sound, the balance, and the feel of each style.
 Song chords were tested on a demo analysis, not on a real song.
+
+## Write music
+
+The **Write** page is for new music: build a chord progression, see each chord on
+guitar, bass, and piano, save it as an idea, and make a MIDI file for Logic Pro.
+How to use it is in [GUI.md](cover/GUI.md#write).
+
+- Each idea is a folder in `~/Music/CoverProjects/Ideas`, separate from songs, with
+  `idea.json`, and after **Create Logic file** also `<name>.mid` and `chords.txt`.
+  To use another place, add `ideas = "..."` under `[workspace]` in `config.toml`.
+- `chord_library.js` holds 43 chord types, slash chords, the search for playable
+  guitar shapes in any tuning, piano positions, and the suggestions. Everything
+  follows from rules, with no internet or model.
+- *Slash chords* put another note in the bass (`C/E`, `F/G`). *Altered chords*
+  change the 5th or 9th of a dominant (`G7♭9`, `E7♯9`). The library has both.
+
+Still to be checked on the music computer:
+
+1. Choose **Create Logic file > Open in Logic Pro**. Logic should open a new project
+   with the right tempo, one track for each instrument, and the chords as markers.
+2. Judge the guitar shapes with a guitar in hand, and write down any that feel wrong.
+3. Listen to the band under slash and altered chords.
+
+## Find and time lyrics
+
+The **Live** page has three ways to get lyrics that follow the song. How to use them
+is in [GUI.md](cover/GUI.md#lyrics).
+
+1. **Find lyrics** searches [LRCLIB](https://lrclib.net), a free and open database that
+   apps may use without an account. Only the title and artist are sent, and only when
+   you search. The times are then moved to fit your Vocals stem.
+2. **Times from the vocals** needs `lyric-align`. Install it once, with the owner's
+   agreement:
+
+   ```bash
+   uv tool install "lyric-align[asr]" --python 3.12
+   ```
+
+   It is free (MIT license) and runs on this computer. The first run downloads a
+   speech model from Hugging Face: 1.5 GB for *Better*, 0.5 GB for *Smaller*.
+   `cover doctor` then shows **lyric-align** with a check mark.
+3. **Tap the times** needs nothing.
+
+What was measured, on simulated songs only: when the recording had a different intro, the
+move was right in 337 of 400 songs, wrong in none, and left alone in 63. With the lyrics
+of another song, times were moved by mistake in 1 of 200.
+
+Still to be checked on the music computer:
+
+1. Run **Times from the vocals** on a real song. The code follows the options in the
+   source of lyric-align 0.4.2, but the program itself has never run with CoverForge.
+2. Compare *Better* and *Smaller*, and note how long they take.
+3. Check repeated choruses. The authors of lyric-align say that a line can land on the
+   wrong repeat. CoverForge marks lines that were not found or that go back in time, but
+   it cannot notice every such mistake.
+4. Find lyrics for a song whose video has a longer intro than the album.
 
 ## Check the beat
 
@@ -460,11 +565,13 @@ The GUI provides:
   for improvisation practice.
 - An Improvise page with generated backing tracks in any key, automatic key
   changes, chords from analyzed songs, chord-aware scales, and guide tones.
+- A Write page for new music: chord suggestions, a chord library with slash and
+  altered chords, guitar, bass, and piano positions, saved ideas, and MIDI for Logic.
 - Per-project mixer and Study settings that return when a project is reopened.
 - Background job output, diagnostics, and safe project archiving.
 - Non-destructive technical source analysis, stem timeline validation, and
   Logic-ready Recording and Live Performance packages.
-- Local LRC lyrics editing, fullscreen line preview, and a read-only Logic MTC
+- Lyrics search in LRCLIB, line times from the vocals or by tapping, local editing, fullscreen line preview, and a read-only Logic MTC
   synchronization diagnostic through a macOS IAC MIDI bus.
 
 ## Audio preparation pipeline

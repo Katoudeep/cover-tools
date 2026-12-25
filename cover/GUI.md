@@ -17,6 +17,9 @@ cover gui --no-browser
 
 The GUI provides:
 
+- Three areas at the top: **Songs**, **Improvise**, and **Write**. The song selector and
+  the song pages (Overview, Prepare, Review, Live, Export) show only in Songs.
+  Diagnostics opens with the icon at the top right
 - A persistent current-project selector and at-a-glance readiness overview
 - New project creation from a YouTube URL
 - UVR stem preparation
@@ -115,6 +118,42 @@ sounds. After that it needs no internet.
 - Click a bar to preview its chord, or to jump there while playing.
 
 Settings are remembered in the browser. Leaving the page stops the band.
+
+## Write
+
+**Write** helps with new music. It needs no song project, no FFmpeg, and no internet.
+It uses the same recorded instruments as Improvise.
+
+- **Start:** choose the key, then click a suggestion, **+ First chord**, or
+  **Add a progression…**. A new idea is saved by itself after its first chord.
+- **Change a chord:** click it, then choose a suggestion, change its root, type, bass
+  note, or length, or type a name such as `F#m7b5`, `C/E`, or `E7#9`.
+- **Suggestions** depend on the chords before and after:
+  - *In the key*: chords made from the notes of the key. A minor key also offers the
+    major dominant.
+  - *Leads to…*: secondary dominants, diminished, augmented, and altered chords that
+    pull into the next chord.
+  - *Different bass note*: slash chords that make the bass walk or stay.
+  - *More color*: chords borrowed from other keys, and richer versions.
+- **Chord library:** 43 types in five groups, and the chosen chord over each of the
+  11 other bass notes. Click one to hear it. Search for `minor`, `sus`, or `altered`.
+- **Guitar** shows one playable shape; the arrows show others. **All notes** shows the
+  whole neck. **Bass** shows every note of the chord, with a ring around the bass note.
+  **Piano** shows both hands, and *Smoothest* keeps the right hand close to the chord
+  before.
+- **Tunings** are the same as in Improvise, including your own. Shapes follow them.
+- **Move chords:** when it is on, a new key moves every chord with it. Turn it off when
+  you only chose the wrong key. A new mode never changes the chords.
+- **Sections:** verse, chorus, and so on. Play one section or the whole idea.
+- **Band:** *Held chords, no drums* for writing, or any Improvise style.
+- **Undo** (Command-Z) goes back up to 100 steps while the idea is open.
+- **Create Logic file** writes a MIDI file with separate chord, bass, and drum tracks,
+  the tempo, the key, and the chord names as markers. Muted parts are included. You can
+  save the Logic project in the same folder; a new MIDI file does not replace it.
+- **Remove** moves the whole idea folder to the Trash, including a Logic project in it.
+
+Everything is in 4/4. When the last chord ends inside a bar, it is held to fill it.
+If the same idea is changed in two windows, the second version is saved as a copy.
 
 ## Check the beat
 
@@ -226,7 +265,7 @@ as the MPK mini (see the `mpk-workstation` project) can drive the player.
 
 | Key | Action |
 | --- | --- |
-| K | Play or pause on Review; start or stop the band on Improvise |
+| K | Play or pause on Review; start or stop the band on Improvise and Write |
 | S | Stop and return to the start |
 | J / L | Back / forward 5 seconds |
 | A / B / X | Set loop A / set loop B / clear the loop |
@@ -281,11 +320,39 @@ click generation belong to the musical-intelligence phase.
 
 ## Live lyrics and Logic synchronization diagnostic
 
-The **Live** workspace stores line-timed lyrics in
-`05_Performance/lyrics.lrc` and display settings in
-`05_Performance/performance.json`. Paste plain text for later timing or use LRC
-timestamps such as `[00:12.50]First line`. Saving is local and atomic; it does
-not modify audio or Logic projects.
+### Lyrics
+
+Choose one of three ways in **Live**:
+
+- **Find lyrics** searches LRCLIB by title and artist. Timed results come first, with the
+  closest length to your recording on top. After **Use**, all lines are moved together
+  if your recording starts earlier or later, when the Vocals stem shows this clearly.
+- **Times from the vocals** is for words that have no times. Paste them, choose the
+  language, and start. It needs a Vocals stem and
+  [lyric-align](../README.md#find-and-time-lyrics), and can take several minutes. After
+  you correct the words, a second run on the same song is quick.
+- **Tap the times** plays the song while you press Space when each line starts. Click a
+  line to correct only that one: the song goes back a little, and you tap again.
+  **−0.1 s** and **+0.1 s** move the line you tapped or clicked.
+
+| Key in Tap the times | Does |
+| --- | --- |
+| Space | play; while playing, set the time of the marked line |
+| Backspace | back one line |
+| K | play or pause |
+
+**To check** marks lines whose time is a guess, because the vocals gave no clear answer.
+Tap them again, or choose **This time is right**. Also check repeated choruses.
+
+Pasted text is cleaned: labels such as `[Chorus]` and text from the web page are removed,
+and `(x2)` becomes two lines. Changes are saved when you leave the text box. **Undo** goes
+back to earlier versions until you change the song or reload the page. New times set the
+timing offset to 0.
+
+The words and times are in `05_Performance/lyrics.lrc`, and the settings in
+`05_Performance/performance.json`. The audio and Logic projects are not changed.
+
+### Lyrics while you play
 
 Review mode includes a compact **Practice lyrics** monitor using the same saved
 LRC file. It follows the stem mixer's playhead, so pause, seek, loop, count-in,

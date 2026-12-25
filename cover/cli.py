@@ -5,6 +5,7 @@ from cover.commands.doctor import doctor
 from cover.commands.drums import drums, drums_check
 from cover.commands.finish import finish
 from cover.commands.gui import gui
+from cover.commands.lyrics import lyrics
 from cover.commands.new import new
 from cover.commands.songs import reload, remove
 from cover.commands.sounds import sounds
@@ -19,6 +20,7 @@ app.command("drums-check")(drums_check)
 app.command("new")(new)
 app.command("finish")(finish)
 app.command("gui")(gui)
+app.command("lyrics")(lyrics)
 app.command("prepare")(prepare)
 app.command("reload")(reload)
 app.command("remove")(remove)

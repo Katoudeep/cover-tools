@@ -141,6 +141,7 @@ const hits=(note,velocity,...positions)=>positions.map(p=>[p,note,velocity]);
 const hats=(loud,soft,step=.5)=>every(step).map(p=>[p,H,p%1?soft:loud]);
 const triplets=[0,T,2*T,1,1+T,1+2*T,2,2+T,2+2*T,3,3+T,3+2*T];
 const STYLES={
+  held:{name:'Held chords, no drums',swing:.5,tempo:80,sound:'piano',drums:[[],[]],bass:[[[0,3.9,.8,'root']],[[0,3.9,.8,'root']]],chords:[[[0,3.9,.65]],[[0,3.9,.65]]]},
   rock:{name:'Rock',swing:.5,tempo:112,sound:'guitar',
     drums:[[...hits(K,.95,0,2,2.5),...hits(S,.92,1,3),...hats(.6,.38)],
       [...hits(K,.95,0,1.5,2.5),...hits(S,.92,1,3),...hits(S,.2,2.25),...hats(.6,.38).filter(([p])=>p!==3.5),[3.5,O,.5]]],
@@ -215,12 +216,14 @@ function voice(chord,previous,low=52,high=74){
   return options.reduce((best,notes)=>cost(notes)<cost(best)?notes:best);
 }
 function bassNote(role,chord,next,root){
-  const offset=pc=>mod(pc-chord.root,12),third=offset(chord.tones[1]),fifth=offset(chord.tones[2]),seventh=chord.tones[3]===undefined?12:offset(chord.tones[3]);
+  const offset=pc=>mod(pc-chord.root,12),third=offset(chord.tones[1]),fifth=offset(chord.tones[2]??chord.tones[1]),fourth=offset(chord.tones[3]??chord.root),seventh=fourth<9?12:fourth,ahead=next.bass??next.root;
+  // With another note in the bass, stay on it: the band must not blur the slash chord.
+  if(chord.bass!==undefined&&chord.bass!==chord.root&&role!=='approach')return role==='octave'?root+12:root;
   if(role==='third')return root+third;if(role==='fifth')return root+fifth;if(role==='seventh')return root+seventh;if(role==='octave')return root+12;
   if(role==='approach'){
-    if(next.root===chord.root)return root+fifth;
+    if(ahead===mod(root,12))return chord.bass===undefined||chord.bass===chord.root?root+fifth:root;
     // Step into the next root from a scale note where there is one, otherwise from a half step below.
-    const target=near(next.root,root+3,28,43),steps=[-1,1,-2,2].map(step=>target+step);
+    const target=near(ahead,root+3,28,43),steps=[-1,1,-2,2].map(step=>target+step);
     return steps.find(n=>chord.scale.includes(mod(n,12))&&n!==root)??target-1;
   }
   return root;
@@ -233,15 +236,15 @@ function arrange(segments,styleName,{round=0,after=segments[0]}={}){
   const quiet=['ballad','bossa','soul'].includes(styleName),straight=style.swing<.6&&styleName!=='slowblues';
   for(let bar=0;bar<bars;bar++){
     // A short fill in the last beat shows where the form starts again.
-    const fill=bar===bars-1&&bars>=4&&!quiet;
+    const fill=bar===bars-1&&bars>=4&&!quiet&&styleName!=='held';
     for(const[position,note,velocity]of style.drums[variant(style,bar,round)]){if(fill&&position>=3)continue;push(bar*4+swung(position,style.swing),'drums',note,velocity)}
     if(fill){const list=straight?FILLS:SWUNG_FILLS;list[round%list.length].forEach(([p,n,v])=>push(bar*4+swung(p,style.swing),'drums',n,v))}
   }
-  if(round>0)push(0,'drums',CRASH,quiet?.25:.5);
+  if(round>0&&styleName!=='held')push(0,'drums',CRASH,quiet?.25:.5);
   let voicing=null;
   segments.forEach((chord,index)=>{
-    const next=segments[index+1]||after,start=chord.beat%4,end=start+chord.beats,root=near(chord.root,34,28,43),version=variant(style,chord.bar,round);
-    voicing=voice(chord,voicing);
+    const next=segments[index+1]||after,start=chord.beat%4,end=start+chord.beats,root=near(chord.bass??chord.root,34,28,43),version=variant(style,chord.bar,round);
+    voicing=chord.voicing||voice(chord,voicing);
     const place=position=>chord.beat-start+swung(position,style.swing),limit=chord.beat+chord.beats;
     // The pattern follows the bar, but every chord change starts on its own root.
     const bass=style.bass[version].filter(([p])=>p>=start&&p<end);

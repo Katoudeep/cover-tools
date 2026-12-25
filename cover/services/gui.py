@@ -21,8 +21,11 @@ from cover.services import chord_correction
 from cover.services.beat_grid import apply_correction, correction_path, load_correction, save_correction
 from cover.services.config import get_workspace_paths
 from cover.services.gui_page import INDEX_HTML as PROJECT_GUI_HTML
+from cover.services.ideas import IdeaConflict, idea_request, ideas_root, list_ideas, load_idea
 from cover.services.loudness import volume_match
-from cover.services.lyrics import load_lyrics, save_lyrics
+from cover.services.lyric_timing import LANGUAGES, MODELS, line_up, timing_status
+from cover.services.lyrics import clean_lyrics, load_lyrics, save_lyrics
+from cover.services.lyrics_search import search_lyrics
 from cover.services.song_files import describe_songs, song_folder, valid_youtube_url
 from cover.services.song_analysis import (
     analyze_project,
@@ -264,6 +267,13 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[list[str], str]:
         if params.get("delete_active") is True:
             command.append("--delete-active")
         return command, f"Archive {name}"
+    if action == "lyrics":
+        name = _required_text(params, "name")
+        song_folder(get_workspace_paths()["active"], name)
+        language, model = str(params.get("language", "")), str(params.get("model", "medium"))
+        if language not in LANGUAGES or model not in MODELS:
+            raise ValueError("Unknown language or model.")
+        return base + ["lyrics", "--name", name, "--language", language, "--model", model], f"Time the lyrics · {name}"
     if action == "sounds":
         return base + ["sounds"], "Download instrument sounds"
     if action == "doctor":
@@ -275,8 +285,8 @@ JOBS = JobManager()
 
 STATIC_ROOT = Path(__file__).resolve().parents[1] / "static"
 STATIC_FILES = {
-    "beats.css", "beats.js", "chords.css", "chords.js", "improvise.css", "improvise.js", "improvise_theory.js",
-    "songs.css", "songs.js",
+    "band_sounds.js", "beats.css", "beats.js", "chord_library.js", "chords.css", "chords.js", "improvise.css",
+    "improvise.js", "improvise_theory.js", "lyrics.css", "lyrics.js", "songs.css", "songs.js", "write.css", "write.js",
     "sounds/bass.json", "sounds/drums.json", "sounds/guitar.json", "sounds/piano.json",
 }
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg"}
@@ -611,6 +621,16 @@ class GuiHandler(BaseHTTPRequestHandler):
             except (OSError, ValueError, KeyError) as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
+        if parsed.path in {"/api/ideas", "/api/idea"}:
+            try:
+                root = ideas_root(get_workspace_paths())
+                if parsed.path == "/api/idea":
+                    self._json(load_idea(root, parse_qs(parsed.query).get("name", [""])[0]))
+                else:
+                    self._json({"ideas": list_ideas(root), "folder": str(root)})
+            except (OSError, ValueError, KeyError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
         if parsed.path == "/api/media-list":
             try:
                 project = parse_qs(parsed.query).get("project", [""])[0]
@@ -636,6 +656,12 @@ class GuiHandler(BaseHTTPRequestHandler):
                 project = parse_qs(parsed.query).get("project", [""])[0]
                 self._json(load_lyrics(_project_folder(project)))
             except ValueError as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if parsed.path == "/api/lyrics-timing":
+            try:
+                self._json(timing_status(_project_folder(parse_qs(parsed.query).get("project", [""])[0])))
+            except (OSError, ValueError) as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
         if parsed.path == "/api/media":
@@ -672,6 +698,25 @@ class GuiHandler(BaseHTTPRequestHandler):
                 project = _project_folder(str(payload.get("project", "")))
                 self._json(save_lyrics(project, payload.get("raw_lrc"), payload.get("settings")))
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if self.path in {"/api/lyrics-search", "/api/lyrics-clean", "/api/lyrics-line-up"}:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 600_000:
+                    raise ValueError("Invalid lyrics request size.")
+                payload = dict(json.loads(self.rfile.read(length)))
+                if self.path == "/api/lyrics-clean":
+                    self._json(clean_lyrics(payload.get("text")))
+                    return
+                project = _project_folder(str(payload.get("project", "")))
+                if self.path == "/api/lyrics-line-up":
+                    self._json(line_up(project, payload.get("raw_lrc")))
+                    return
+                seconds = payload.get("seconds")
+                seconds = float(seconds) if isinstance(seconds, (int, float)) and 0 < seconds < 36_000 else None
+                self._json({"results": search_lyrics(payload.get("title"), payload.get("artist", ""), seconds)})
+            except (OSError, RuntimeError, ValueError, TypeError, json.JSONDecodeError) as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
         if self.path == "/api/reveal-recording":
@@ -729,6 +774,17 @@ class GuiHandler(BaseHTTPRequestHandler):
                 payload = json.loads(self.rfile.read(length))
                 self._json(project_chords(str(payload.get("project", "")), payload.get("correction")))
             except (OSError, ValueError, TypeError, AttributeError, json.JSONDecodeError) as exc:
+                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if self.path == "/api/ideas":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4_000_000:
+                    raise ValueError("Invalid request size.")
+                self._json(idea_request(ideas_root(get_workspace_paths()), dict(json.loads(self.rfile.read(length)))))
+            except IdeaConflict as exc:
+                self._json({"error": str(exc)}, HTTPStatus.CONFLICT)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
         if self.path == "/api/analyze":
