@@ -64,6 +64,8 @@ Project names and media paths from requests must go through `_project_folder` / 
 
 **Beat.** `beat_grid.py` turns raw detections into the grid and applies `beat.correction.json`. Read beats only through `load_analysis`, which includes the user's correction; `song.analysis.json` holds the uncorrected detection. `downbeat_offset` is the first beat 1, which is often not the first beat. `cover/static/beats.js` holds the editor and `BeatClick`, which queues clicks on the audio clock; do not time clicks with `setTimeout`.
 
+**Hi-hat count-ins.** `count_in.py` stores the user's count-ins in `count-ins.json` and adds the time of every hit to `load_analysis` as `count_ins`; the page and the Live click only play those times. `clickSilent` in `beats.js` and `silent_ranges` in `count_in.py` must agree on where the normal click is silent (`test_count_in.py` compares them).
+
 **Harmony.** `harmony.py` finds tuning, key, and chords. `chord_correction.py` applies `chords.correction.json` in `load_analysis`, after the beat correction; edits are time ranges laid over the detected chords. Chord names can end in any suffix of `chord_correction.SUFFIXES`; keep that list, `chordName` in `chords.js`, and `CHORD_TONES` in `gui_page.py` the same.
 
 **Replacing and removing songs.** `song_files.py` decides what CoverForge can make again (`MADE_AGAIN`) and what is the user's own work. When a feature writes a new file into a project, add it to `MADE_AGAIN`, or a reload will keep it as the user's. Files are first moved aside together, so a failure can put them back.

@@ -387,6 +387,7 @@ Live click assumed that the audio starts on beat 1.
   is steady, and finds beat 1 from all downbeats and chord changes together.
 - Beat This now listens to the full mix, and to the drum stem only when the mix is
   unclear. Without Beat This, a built-in tracker follows the whole song.
+- Hi-hat count-ins, set in the same editor, are in `04_DAW_Project/count-ins.json`.
 - Corrections are in `04_DAW_Project/beat.correction.json`. `load_analysis` applies
   them, so Review, Improvise, drum MIDI, and the Live click all use them. A new
   analysis does not remove them.

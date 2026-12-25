@@ -178,6 +178,29 @@ metronome, bar counter, Improvise, drum MIDI tempo, and Live click. Drum MIDI an
 Live packages that already exist must be created again. **Use detected beat**
 undoes the correction.
 
+### Hi-hat count-ins
+
+For an intro that does not follow the song's tempo, or a break where the band
+stops, the hi-hat can count you in.
+
+1. Go to the beat where you come in and press **Count into this beat** (key `C`).
+   The arrow keys jump from beat to beat. If no beat falls there, correct the beat
+   first.
+2. The numbered buttons are the beats before it. Turn single beats on or off, or
+   choose 2 bars. The time button plays from just before the count-in.
+3. **No click before the first one** keeps the metronome quiet during the intro.
+4. Add more count-ins where you need them, up to 20, then press **Save beat**.
+
+The hits use the tempo after the count-in, not that of the intro, and the normal
+click pauses while they play.
+
+- **Review** plays them with the metronome on or off, at the **Click level**, and
+  shows how many beats are left. **Hi-hat count-ins** turns them off.
+- **Live** shows the same number on the lyrics display while it receives Logic
+  timecode. The sound is in `02_click.wav` of the Live package, so create the
+  package again after changing a count-in. The Live page says when it is out of date.
+
+
 ## Fix chords and key
 
 **Fix chords** in Review, or **Edit chords** on Overview, opens the chord editor.
@@ -306,7 +329,8 @@ from Logic or Finder without flattening or duplicating the project files.
 The **Live Performance package** creates three sample-aligned 24-bit WAV files:
 
 - `01_PA_backing.wav`, with the selected backing stems and no click.
-- `02_click.wav`, with accented downbeats and the selected count-in.
+- `02_click.wav`, with accented downbeats, the selected count-in, and your hi-hat
+  count-ins.
 - `03_monitor_reference.wav`, combining the backing and a quieter click for
   rehearsal or monitor-reference use.
 
@@ -315,7 +339,7 @@ gain so a set plays at an even level. It is off by default and never compresses 
 limits.
 
 Confirm the detected BPM and meter before exporting. The current live profile
-uses a constant tempo; validated tempo maps, section cues, and variable-tempo
+uses a constant tempo; validated tempo maps, and variable-tempo
 click generation belong to the musical-intelligence phase.
 
 ## Live lyrics and Logic synchronization diagnostic

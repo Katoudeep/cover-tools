@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
 from cover.services.audio_pipeline import analyze_project_source
-from cover.services import chord_correction
+from cover.services import chord_correction, count_in
 from cover.services.beat_grid import apply_correction, correction_path, load_correction, save_correction
 from cover.services.config import get_workspace_paths
 from cover.services.gui_page import INDEX_HTML as PROJECT_GUI_HTML
@@ -338,6 +338,8 @@ def project_media(project: str) -> dict[str, Any]:
         tracked.append(correction_path(folder))
     if chord_correction.correction_path(folder).is_file():
         tracked.append(chord_correction.correction_path(folder))
+    if count_in.count_in_path(folder).is_file():
+        tracked.append(count_in.count_in_path(folder))
     mix = mix_audio(folder)
     recording_manifests = sorted(
         (folder / "06_Exports" / "Recording").glob("*/manifest.json"),
@@ -393,15 +395,21 @@ def latest_recording_package(project: str) -> Path:
     return package
 
 
-def project_beat(project: str, correction: Any, save: bool) -> dict[str, Any]:
-    """The song's beat with a correction applied, for a preview or to keep."""
+def project_beat(project: str, correction: Any, save: bool, count_ins: Any = None) -> dict[str, Any]:
+    """The song's beat with a correction and count-ins applied, for a preview or to keep.
+
+    Without `count_ins`, the saved ones are used and stay as they are.
+    """
     folder = _project_folder(project)
     detected = load_detected_analysis(folder)
     if detected is None:
         raise ValueError("Analyze the song first.")
     corrected = apply_correction(detected, correction)
+    corrected = count_in.apply_count_ins(corrected, count_in.load_count_ins(folder) if count_ins is None else count_ins)
     if save:
         save_correction(folder, correction)
+        if count_ins is not None:
+            count_in.save_count_ins(folder, count_ins)
     return corrected
 
 
@@ -757,11 +765,12 @@ class GuiHandler(BaseHTTPRequestHandler):
         if self.path == "/api/beat":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if length <= 0 or length > 4_000:
+                if length <= 0 or length > 8_000:
                     raise ValueError("Invalid request size.")
                 payload = json.loads(self.rfile.read(length))
                 self._json(project_beat(
-                    str(payload.get("project", "")), payload.get("correction"), payload.get("save") is True
+                    str(payload.get("project", "")), payload.get("correction"), payload.get("save") is True,
+                    payload.get("count_ins"),
                 ))
             except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)

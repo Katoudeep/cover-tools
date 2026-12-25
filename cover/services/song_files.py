@@ -22,7 +22,7 @@ YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", 
 # Everything below is written by CoverForge or UVR and can be made again.
 MADE_AGAIN = (
     "01_Source_Audio/*", "03_Stems/*", "04_DAW_Project/Analysis", "04_DAW_Project/song.analysis.json",
-    "04_DAW_Project/beat.correction.json", "04_DAW_Project/chords.correction.json",
+    "04_DAW_Project/beat.correction.json", "04_DAW_Project/chords.correction.json", "04_DAW_Project/count-ins.json",
     "06_Exports/Recording/*", "06_Exports/Live/*", ".coverforge-cache", "coverforge.session.json",
 )
 # A project saved inside one of those folders is the user's work, and needs the audio next to it.

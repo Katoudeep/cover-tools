@@ -21,6 +21,7 @@ from cover.services.beat_grid import (
 )
 from cover.services.chord_correction import apply_correction as apply_chord_correction
 from cover.services.chord_correction import load_correction as load_chord_correction
+from cover.services.count_in import apply_count_ins, load_count_ins
 from cover.services.drum_tempo import fit_tempo
 from cover.services.harmony import SAMPLE_RATE, analyze_harmony, analyze_spectrum
 
@@ -252,7 +253,7 @@ def analysis_path(project_folder: Path) -> Path:
 
 
 def load_analysis(project_folder: Path) -> dict[str, object] | None:
-    """The song analysis, with the beat, chords, and key as corrected by the user."""
+    """The song analysis, with the beat, count-ins, chords, and key as set by the user."""
     analysis = load_detected_analysis(project_folder)
     if analysis is None:
         return None
@@ -260,6 +261,7 @@ def load_analysis(project_folder: Path) -> dict[str, object] | None:
         analysis = apply_correction(analysis, load_correction(project_folder))
     except ValueError:
         pass
+    analysis = apply_count_ins(analysis, load_count_ins(project_folder))
     return apply_chord_correction(analysis, load_chord_correction(project_folder))
 
 

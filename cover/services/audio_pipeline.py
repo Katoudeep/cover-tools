@@ -3,10 +3,12 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import random
 import re
 import subprocess
 import wave
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,7 @@ from cover.services.audio_probe import (
     probe_audio,
     sha256_file,
 )
+from cover.services.count_in import silent_ranges
 from cover.services.song_analysis import load_analysis
 from cover.services.loudness import TARGET_LUFS, volume_match
 
@@ -256,6 +259,28 @@ def live_song_start(first_downbeat: float, bar_seconds: float, count_in_bars: in
     return start if start >= 0 else start + bar_seconds
 
 
+def _stereo_24_bit(samples: list[float]) -> bytes:
+    return b"".join(int(sample * 8_388_607).to_bytes(3, "little", signed=True) * 2 for sample in samples)
+
+
+@lru_cache(maxsize=8)
+def _click_sound(frequency: float, length: int, sample_rate: int) -> bytes:
+    return _stereo_24_bit([
+        0.55 * math.exp(-7.0 * index / length) * math.sin(2 * math.pi * frequency * index / sample_rate)
+        for index in range(length)
+    ])
+
+
+def _hi_hat_sound(length: int) -> bytes:
+    """A closed hi-hat: a short burst of noise without its low end. The same on every export."""
+    chance = random.Random(42)
+    noise = [chance.uniform(-1, 1) for _ in range(length + 2)]
+    return _stereo_24_bit([
+        0.2 * math.exp(-6.0 * index / length) * (noise[index + 2] - 2 * noise[index + 1] + noise[index])
+        for index in range(length)
+    ])
+
+
 def _write_click_track(
     destination: Path,
     *,
@@ -265,36 +290,41 @@ def _write_click_track(
     beats_per_bar: int,
     count_in_bars: int,
     song_start: float | None = None,
+    count_ins: dict[str, Any] | None = None,
 ) -> tuple[float, int]:
-    """Create a 24-bit PCM click whose first song downbeat follows the count-in."""
+    """Create a 24-bit PCM click whose first song downbeat follows the count-in.
+
+    `count_ins` adds hi-hat hits at times of the song, and silences the click around them.
+    """
     beat_seconds = 60.0 / bpm
     pre_roll = count_in_bars * beats_per_bar * beat_seconds if song_start is None else song_start
     total_duration = track_duration + pre_roll
     total_samples = round(total_duration * sample_rate)
     pulse_samples = max(1, round(0.045 * sample_rate))
-    beat_count = math.ceil(total_duration / beat_seconds)
+    silent = [(start + pre_roll, end + pre_roll) for start, end in silent_ranges(count_ins)]
+    sounds: dict[int, bytes] = {}
+    for beat_index in range(math.ceil(total_duration / beat_seconds)):
+        time = beat_index * beat_seconds
+        if not any(start <= time < end for start, end in silent):
+            sounds[round(time * sample_rate)] = _click_sound(
+                1760.0 if beat_index % beats_per_bar == 0 else 1180.0, pulse_samples, sample_rate
+            )
+    hat = _hi_hat_sound(pulse_samples)
+    for item in (count_ins or {}).get("items") or []:
+        for hit in item["hits"]:
+            sounds[round((hit["time"] + pre_roll) * sample_rate)] = hat
+    starts = sorted(start for start in sounds if start < total_samples)
     temporary = destination.with_suffix(".partial.wav")
     with wave.open(str(temporary), "wb") as output:
         output.setnchannels(2)
         output.setsampwidth(3)
         output.setframerate(sample_rate)
         cursor = 0
-        for beat_index in range(beat_count):
-            start = round(beat_index * beat_seconds * sample_rate)
-            if start >= total_samples:
-                break
+        for start, following in zip(starts, starts[1:] + [total_samples]):
             if start > cursor:
                 output.writeframesraw(b"\0" * ((start - cursor) * 6))
-            frequency = 1760.0 if beat_index % beats_per_bar == 0 else 1180.0
-            frames = bytearray()
-            length = min(pulse_samples, total_samples - start)
-            for index in range(length):
-                envelope = math.exp(-7.0 * index / pulse_samples)
-                value = int(0.55 * envelope * math.sin(2 * math.pi * frequency * index / sample_rate) * 8_388_607)
-                packed = value.to_bytes(3, "little", signed=True)
-                frames.extend(packed)
-                frames.extend(packed)
-            output.writeframesraw(frames)
+            length = min(pulse_samples, following - start)
+            output.writeframesraw(sounds[start][: length * 6])
             cursor = start + length
         if cursor < total_samples:
             output.writeframesraw(b"\0" * ((total_samples - cursor) * 6))
@@ -366,6 +396,9 @@ def export_live_profile(
     }
     if match_volume:
         settings["match_volume_lufs"] = TARGET_LUFS
+    count_ins = analysis.get("count_ins")
+    if count_ins:
+        settings["count_ins"] = count_ins
     fingerprints = {item["name"]: item["fingerprint"]["value"] for item in validation["stems"]}
     cache_key = _settings_hash({"version": PIPELINE_VERSION, "settings": settings, "inputs": fingerprints})
     if not force and manifest_path.is_file():
@@ -387,7 +420,7 @@ def export_live_profile(
         # Measure the backing itself: it sounds different without vocals or guitars.
         matched = volume_match(measure_loudness(backing))
         _apply_gain(backing, matched["gain_db"] or 0.0)
-    _write_click_track(click, track_duration=duration, sample_rate=sample_rate, bpm=bpm, beats_per_bar=beats_per_bar, count_in_bars=count_in_bars, song_start=pre_roll)
+    _write_click_track(click, track_duration=duration, sample_rate=sample_rate, bpm=bpm, beats_per_bar=beats_per_bar, count_in_bars=count_in_bars, song_start=pre_roll, count_ins=count_ins)
     temporary_monitor = monitor.with_suffix(".partial.wav")
     _run_ffmpeg([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(backing), "-i", str(click),
@@ -416,7 +449,7 @@ def export_live_profile(
         "qa": {"all_aligned": all(item["alignment_ok"] for item in reports), "expected_sample_count": expected_samples,
                "click_is_separate_from_pa": True, "originals_modified": False, "warnings": warnings},
         "limitations": [
-            "This first live profile uses a constant validated BPM and meter; tempo maps and cues are not generated yet.",
+            "This first live profile uses a constant validated BPM and meter; tempo maps are not generated yet.",
             "In four-stem UVR output, guitars may remain inside the Other stem and cannot be excluded independently.",
         ],
     }

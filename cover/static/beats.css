@@ -17,4 +17,21 @@
 #beat-editor #beat-message{min-height:21px;margin-top:14px;color:var(--ink)}
 #beat-editor #beat-message.bad{color:var(--amber)}
 #beat-editor footer span{flex:1}
-@media(max-width:620px){#beat-editor{padding:16px}#beat-wave{height:140px}.beat-tools .btn,.beat-tools input,.beat-tools select{min-height:44px}}
+#beat-count-ins{display:grid;gap:10px;margin:14px 0 0;padding:0;list-style:none}
+#beat-count-ins:empty{display:none}
+#beat-count-ins li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+#beat-count-ins select{width:auto;min-height:36px}
+#beat-count-ins small{color:var(--amber);font-size:13px}
+.hat-beats{display:flex;flex-wrap:wrap;gap:5px}
+.hat-beats button{width:36px;height:36px;padding:0;border:1px solid #555;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:14px;cursor:pointer}
+.hat-beats button.on{border-color:#6fc4d6;background:#6fc4d6;color:#0d0d0d;font-weight:700}
+#beat-quiet-label[hidden]{display:none}
+.count-in-number{color:#6fc4d6;font:700 34px/1 var(--display);font-variant-numeric:tabular-nums}
+#beat-editor .count-in-number{margin-left:auto}
+.practice-lyrics-display,.lyrics-preview{position:relative}
+:is(.practice-lyrics-display,.lyrics-preview) .count-in-number{position:absolute;top:12px;right:20px;margin:0;color:#6fc4d6;font-size:64px;letter-spacing:0}
+:is(.practice-lyrics-display,.lyrics-preview):fullscreen .count-in-number{top:5vh;right:5vw;font-size:22vh}
+/* The Full screen button of the prompter is on the right. */
+.lyrics-preview .count-in-number{right:auto;left:24px}
+.lyrics-preview:fullscreen .count-in-number{right:auto;left:5vw}
+@media(max-width:620px){#beat-editor{padding:16px}#beat-wave{height:140px}.hat-beats button{width:44px;height:44px}#beat-count-ins .btn,#beat-count-ins select,.beat-tools .btn,.beat-tools input,.beat-tools select{min-height:44px}}
